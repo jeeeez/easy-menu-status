@@ -67,9 +67,7 @@ body[data-page='quick-command'] {
   --quick-command-item-hover-text: #ffffff;
   --quick-command-item-hover-muted: rgba(247, 248, 251, 0.72);
   --quick-command-item-active-background: #2b303a;
-  --quick-command-item-active-hover-background: #333945;
   --quick-command-item-active-border: rgba(255, 180, 84, 0.36);
-  --quick-command-item-active-hover-border: rgba(255, 180, 84, 0.46);
   --quick-command-item-active-text: #ffffff;
   --quick-command-item-active-muted: #d9dee8;
   --quick-command-item-active-shadow: 0 10px 22px rgba(0, 0, 0, 0.2),
@@ -195,9 +193,7 @@ a:hover {
   --quick-command-item-hover-text: #17191d;
   --quick-command-item-hover-muted: #667085;
   --quick-command-item-active-background: rgba(10, 132, 255, 0.14);
-  --quick-command-item-active-hover-background: rgba(10, 132, 255, 0.2);
   --quick-command-item-active-border: rgba(10, 132, 255, 0.32);
-  --quick-command-item-active-hover-border: rgba(10, 132, 255, 0.42);
   --quick-command-item-active-text: #111318;
   --quick-command-item-active-muted: #42526a;
   --quick-command-item-active-shadow: 0 8px 20px rgba(37, 46, 64, 0.1),
@@ -244,9 +240,7 @@ a:hover {
   --quick-command-item-hover-text: #202124;
   --quick-command-item-hover-muted: #68707c;
   --quick-command-item-active-background: #007aff;
-  --quick-command-item-active-hover-background: #0874e5;
   --quick-command-item-active-border: #007aff;
-  --quick-command-item-active-hover-border: #0874e5;
   --quick-command-item-active-text: #ffffff;
   --quick-command-item-active-muted: rgba(255, 255, 255, 0.8);
   --quick-command-item-active-shadow: 0 8px 18px rgba(0, 122, 255, 0.22);
@@ -295,9 +289,7 @@ a:hover {
   --quick-command-item-hover-text: #111111;
   --quick-command-item-hover-muted: #555555;
   --quick-command-item-active-background: #111111;
-  --quick-command-item-active-hover-background: #252525;
   --quick-command-item-active-border: #111111;
-  --quick-command-item-active-hover-border: #252525;
   --quick-command-item-active-text: #ffffff;
   --quick-command-item-active-muted: #d4d4d4;
   --quick-command-item-active-shadow: none;
@@ -356,9 +348,7 @@ a:hover {
   --quick-command-item-hover-text: #151515;
   --quick-command-item-hover-muted: #3c4650;
   --quick-command-item-active-background: #ffdd55;
-  --quick-command-item-active-hover-background: #ffc83d;
   --quick-command-item-active-border: #151515;
-  --quick-command-item-active-hover-border: #151515;
   --quick-command-item-active-text: #151515;
   --quick-command-item-active-muted: #4f441e;
   --quick-command-item-active-shadow: inset 5px 0 0 #ff4f81;
@@ -417,9 +407,7 @@ a:hover {
   --quick-command-item-hover-text: #1b1a19;
   --quick-command-item-hover-muted: #525861;
   --quick-command-item-active-background: #e4f2fb;
-  --quick-command-item-active-hover-background: #d8ecf8;
   --quick-command-item-active-border: rgba(0, 103, 192, 0.34);
-  --quick-command-item-active-hover-border: rgba(0, 103, 192, 0.46);
   --quick-command-item-active-text: #10233a;
   --quick-command-item-active-muted: #3b5f7e;
   --quick-command-item-active-shadow: 0 5px 14px rgba(31, 35, 43, 0.1),
@@ -471,9 +459,7 @@ a:hover {
   --quick-command-item-hover-text: #24312f;
   --quick-command-item-hover-muted: #68736f;
   --quick-command-item-active-background: #cfe8e3;
-  --quick-command-item-active-hover-background: #c2dfd9;
   --quick-command-item-active-border: rgba(0, 121, 111, 0.34);
-  --quick-command-item-active-hover-border: rgba(0, 121, 111, 0.48);
   --quick-command-item-active-text: #123733;
   --quick-command-item-active-muted: #426862;
   --quick-command-item-active-shadow: 0 8px 18px rgba(0, 121, 111, 0.14);
@@ -529,9 +515,7 @@ a:hover {
   --quick-command-item-hover-text: #ecfff1;
   --quick-command-item-hover-muted: #96c9a2;
   --quick-command-item-active-background: #13341f;
-  --quick-command-item-active-hover-background: #184328;
   --quick-command-item-active-border: #74f7a1;
-  --quick-command-item-active-hover-border: #9affbc;
   --quick-command-item-active-text: #ecfff1;
   --quick-command-item-active-muted: #a8dcb4;
   --quick-command-item-active-shadow: inset 3px 0 0 #74f7a1;
@@ -586,9 +570,7 @@ a:hover {
   --quick-command-item-hover-text: #f5e0dc;
   --quick-command-item-hover-muted: #bac2de;
   --quick-command-item-active-background: #313244;
-  --quick-command-item-active-hover-background: #3a3b50;
   --quick-command-item-active-border: rgba(116, 199, 236, 0.48);
-  --quick-command-item-active-hover-border: rgba(116, 199, 236, 0.64);
   --quick-command-item-active-text: #f5e0dc;
   --quick-command-item-active-muted: #bac2de;
   --quick-command-item-active-shadow: 0 10px 22px rgba(17, 17, 27, 0.28),
@@ -640,9 +622,7 @@ a:hover {
   --quick-command-item-hover-text: #eceff4;
   --quick-command-item-hover-muted: #d8dee9;
   --quick-command-item-active-background: #434c5e;
-  --quick-command-item-active-hover-background: #4c566a;
   --quick-command-item-active-border: rgba(136, 192, 208, 0.52);
-  --quick-command-item-active-hover-border: rgba(136, 192, 208, 0.68);
   --quick-command-item-active-text: #eceff4;
   --quick-command-item-active-muted: #d8dee9;
   --quick-command-item-active-shadow: 0 10px 22px rgba(20, 24, 31, 0.26),
@@ -694,9 +674,7 @@ a:hover {
   --quick-command-item-hover-text: #f8f8f2;
   --quick-command-item-hover-muted: #d6d6df;
   --quick-command-item-active-background: #44475a;
-  --quick-command-item-active-hover-background: #50536a;
   --quick-command-item-active-border: rgba(255, 121, 198, 0.52);
-  --quick-command-item-active-hover-border: rgba(255, 121, 198, 0.68);
   --quick-command-item-active-text: #f8f8f2;
   --quick-command-item-active-muted: #d6d6df;
   --quick-command-item-active-shadow: 0 10px 22px rgba(17, 17, 23, 0.3),
@@ -926,12 +904,25 @@ a:hover {
   box-shadow: var(--quick-command-item-active-shadow);
 }
 
-.quick-command-engine--active:hover,
 .quick-command-engine--active:focus-visible {
   transform: none;
-  border-color: var(--quick-command-item-active-hover-border);
-  background-color: var(--quick-command-item-active-hover-background);
-  color: var(--quick-command-item-active-text);
+  opacity: 1;
+}
+
+.quick-command-engine--active:hover {
+  transform: none;
+  border-color: var(
+    --quick-command-item-active-hover-border,
+    var(--quick-command-item-active-border)
+  );
+  background-color: var(
+    --quick-command-item-active-hover-background,
+    var(--quick-command-item-active-background)
+  );
+  color: var(
+    --quick-command-item-active-hover-text,
+    var(--quick-command-item-active-text)
+  );
   opacity: 1;
 }
 
@@ -998,10 +989,11 @@ a:hover {
 }
 
 .quick-command-engine--active:hover .quick-command-engine-description,
-.quick-command-engine--active:hover .quick-command-engine-action,
-.quick-command-engine--active:focus-visible .quick-command-engine-description,
-.quick-command-engine--active:focus-visible .quick-command-engine-action {
-  color: var(--quick-command-item-active-text);
+.quick-command-engine--active:hover .quick-command-engine-action {
+  color: var(
+    --quick-command-item-active-hover-text,
+    var(--quick-command-item-active-muted)
+  );
 }
 
 .quick-command-engine-icon {

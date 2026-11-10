@@ -221,6 +221,9 @@ name:
           "color.input": "#303846",
           "color.accent": "#5bc0be",
           "color.itemActive": "#3f4a5a",
+          "color.itemActiveBorder": "#5bc0be",
+          "color.itemActiveHover": "#4b596c",
+          "color.itemActiveHoverBorder": "#83d6d0",
           "radius.panel": 10,
           "radius.item": 6,
           "density.itemHeight": 50,
@@ -237,8 +240,10 @@ Supported custom token groups:
 
 - `color.*`: `panel`, `panelRaised`, `input`, `inputFocus`, `inputText`,
   `text`, `muted`, `border`, `accent`, `accentStrong`, `danger`, `item`,
-  `itemHover`, `itemActive`, `itemActiveText`, `tag`, `tagText`, `tagActive`,
-  `tagActiveText`, `placeholder`, `selection`, `icon`, and `iconGlyph`.
+  `itemHover`, `itemActive`, `itemActiveBorder`, `itemActiveText`,
+  `itemActiveHover`, `itemActiveHoverBorder`, `itemActiveHoverText`, `tag`,
+  `tagText`, `tagActive`, `tagActiveText`, `placeholder`, `selection`, `icon`,
+  and `iconGlyph`.
 - `radius.*`: `panel`, `input`, `item`, `tag`, and `icon`.
 - `border.*`: `panelWidth`, `inputWidth`, and `itemWidth`.
 - `density.*`: `itemHeight`, `inputMinHeight`, and `pagePadding`.
@@ -250,6 +255,13 @@ Supported custom token groups:
 Numeric dimensions are interpreted as pixels, while numeric
 `motion.duration` values are interpreted as milliseconds. Unsupported tokens
 and unsafe CSS values are ignored.
+
+Result row colors follow `active-hover > active > hover`. Ordinary hover
+styles only apply to unselected rows. For a selected row under the pointer,
+`color.itemActiveHover`, `color.itemActiveHoverBorder`, and
+`color.itemActiveHoverText` override its active background, border, and text.
+Each omitted active-hover color falls back to the corresponding active color.
+Keyboard focus alone keeps the active row colors.
 
 During development, built-in themes can be previewed without invoking an
 action at `http://localhost:1212/?page=quick-command&theme=nord`. Replace
