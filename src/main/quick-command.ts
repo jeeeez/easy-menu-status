@@ -5,6 +5,7 @@ import {
   BrowserWindowConstructorOptions,
   globalShortcut,
   ipcMain,
+  powerMonitor,
   screen,
   shell,
 } from 'electron';
@@ -162,6 +163,9 @@ const QUICK_COMMAND_HEIGHT = 450;
 const MAX_VISIBLE_RESULTS = 5;
 const DEFAULT_COMMAND_VALUE_UPDATE_INTERVAL = 10000;
 const QUICK_COMMAND_ICON_PIXEL_SIZE = 68;
+const SHORTCUT_RECOVERY_DELAY = 300;
+const SHORTCUT_RECOVERY_RETRY_DELAY = 1000;
+const MAX_SHORTCUT_RECOVERY_ATTEMPTS = 3;
 
 const DEFAULT_WEB_SEARCH_ENGINES: NormalizedWebSearchEngine[] = [
   {
@@ -195,6 +199,8 @@ export class QuickCommandController {
   private window: BrowserWindow | null = null;
   private initPromise: Promise<BrowserWindow> | null = null;
   private registeredShortcut: string | null = null;
+  private shortcutRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private isQuitting = false;
   private dynamicLabelTimer: ReturnType<typeof setInterval> | null = null;
   private configRevision = 0;
   private iconRefreshRevision = 0;
@@ -225,6 +231,29 @@ export class QuickCommandController {
         this.openApplication(applicationPath),
     );
     ipcMain.on('quick-command:hide', () => this.hide());
+    app
+      .whenReady()
+      .then(() => {
+        if (this.isQuitting || process.platform !== 'darwin') return;
+        powerMonitor.on('suspend', () => this.prepareForSleep('suspend'));
+        powerMonitor.on('lock-screen', () =>
+          this.prepareForSleep('lock-screen'),
+        );
+        powerMonitor.on('resume', () => this.recoverAfterWake('resume'));
+        powerMonitor.on('unlock-screen', () =>
+          this.recoverAfterWake('unlock-screen'),
+        );
+      })
+      .catch((error: Error) => {
+        Logger.error(
+          `Initialize quick command recovery failed: ${error.message}`,
+        );
+      });
+    app.once('before-quit', () => {
+      this.isQuitting = true;
+      this.clearShortcutRecovery();
+      this.stopDynamicLabelTimer();
+    });
     this.applicationSearch
       .warm()
       .then((applicationCount) => {
@@ -248,6 +277,7 @@ export class QuickCommandController {
     this.commandIconCache = commandIconCache;
     this.config = normalizedConfig;
     this.iconRefreshRevision += 1;
+    this.clearShortcutRecovery();
     this.updateShortcut();
     if (this.window && !this.window.isDestroyed()) {
       this.window.webContents.send('quick-command:show', this.getViewConfig());
@@ -515,7 +545,7 @@ export class QuickCommandController {
       this.registeredShortcut = null;
     }
 
-    if (!this.config.enabled) {
+    if (!this.config.enabled || this.isQuitting) {
       return;
     }
 
@@ -523,7 +553,9 @@ export class QuickCommandController {
     try {
       const ok = globalShortcut.register(target, () => {
         Logger.info(`Quick command shortcut invoked: ${target}`);
-        this.show();
+        this.show().catch((error: Error) => {
+          Logger.error(`Show quick command failed: ${error.message}`);
+        });
       });
       this.registeredShortcut = ok ? target : null;
       Logger.info(
@@ -539,11 +571,79 @@ export class QuickCommandController {
     }
   }
 
+  private clearShortcutRecovery() {
+    if (this.shortcutRecoveryTimer) {
+      clearTimeout(this.shortcutRecoveryTimer);
+      this.shortcutRecoveryTimer = null;
+    }
+  }
+
+  private prepareForSleep(reason: string) {
+    if (this.isQuitting) return;
+    Logger.info(`Quick command system event: ${reason}`);
+    this.clearShortcutRecovery();
+    this.resetWindow(reason);
+  }
+
+  private recoverAfterWake(reason: string) {
+    if (this.isQuitting) return;
+    Logger.info(`Quick command system event: ${reason}`);
+    this.resetWindow(reason);
+    this.clearShortcutRecovery();
+    this.scheduleShortcutRecovery();
+  }
+
+  private scheduleShortcutRecovery(attempt = 1) {
+    if (!this.config.enabled || this.isQuitting) return;
+    this.shortcutRecoveryTimer = setTimeout(
+      () => {
+        this.shortcutRecoveryTimer = null;
+        if (this.isQuitting) return;
+        Logger.info(`Quick command shortcut recovery attempt: ${attempt}`);
+        this.updateShortcut();
+        if (
+          !this.registeredShortcut &&
+          attempt < MAX_SHORTCUT_RECOVERY_ATTEMPTS
+        ) {
+          this.scheduleShortcutRecovery(attempt + 1);
+        }
+      },
+      attempt === 1 ? SHORTCUT_RECOVERY_DELAY : SHORTCUT_RECOVERY_RETRY_DELAY,
+    );
+  }
+
+  private resetWindow(reason: string) {
+    const previousWindow = this.window;
+    this.window = null;
+    this.initPromise = null;
+    this.stopDynamicLabelTimer();
+    if (previousWindow && !previousWindow.isDestroyed()) {
+      Logger.info(`Reset quick command window ${previousWindow.id}: ${reason}`);
+      previousWindow.destroy();
+    }
+  }
+
   private async initWindow() {
+    if (
+      this.window &&
+      (this.window.isDestroyed() ||
+        this.window.webContents.isDestroyed() ||
+        this.window.webContents.isCrashed())
+    ) {
+      this.resetWindow('window unavailable');
+    }
     if (!this.initPromise) {
       this.initPromise = this.createWindow();
     }
-    return this.initPromise;
+    const pendingWindow = this.initPromise;
+    try {
+      return await pendingWindow;
+    } catch (error) {
+      if (this.initPromise === pendingWindow) {
+        this.initPromise = null;
+      }
+      throw error;
+    }
   }
 
   private async createWindow() {
@@ -571,17 +671,53 @@ export class QuickCommandController {
 
     const quickCommandUrl = resolveHtmlPath('index.html?page=quick-command');
     restrictWindowNavigation(quickWindow, quickCommandUrl);
-    quickWindow.loadURL(quickCommandUrl);
-    quickWindow.on('blur', () => this.hide());
+    quickWindow.on('blur', () => {
+      if (this.window !== quickWindow) return;
+      Logger.info(`Quick command window ${quickWindow.id} blurred`);
+      this.hide();
+    });
+    quickWindow.on('show', () => {
+      Logger.info(`Quick command window ${quickWindow.id} shown`);
+    });
+    quickWindow.on('hide', () => {
+      Logger.info(`Quick command window ${quickWindow.id} hidden`);
+    });
     quickWindow.on('closed', () => {
-      this.stopDynamicLabelTimer();
-      this.window = null;
-      this.initPromise = null;
+      if (this.window === quickWindow) {
+        this.resetWindow('closed');
+      }
     });
     quickWindow.webContents.on('did-finish-load', () => {
-      quickWindow.webContents.send('quick-command:show', this.getViewConfig());
+      if (this.window === quickWindow) {
+        quickWindow.webContents.send(
+          'quick-command:show',
+          this.getViewConfig(),
+        );
+      }
+    });
+    quickWindow.webContents.on('render-process-gone', (_event, details) => {
+      Logger.error(
+        `Quick command renderer exited: ${details.reason} (${details.exitCode})`,
+      );
+      if (this.window === quickWindow) {
+        this.resetWindow('renderer exited');
+      }
+    });
+    quickWindow.on('unresponsive', () => {
+      Logger.warn(`Quick command window ${quickWindow.id} unresponsive`);
+      if (this.window === quickWindow) {
+        this.resetWindow('unresponsive');
+      }
     });
     this.window = quickWindow;
+    try {
+      await quickWindow.loadURL(quickCommandUrl);
+    } catch (error) {
+      if (this.window === quickWindow) {
+        this.resetWindow('load failed');
+      }
+      throw error;
+    }
     return quickWindow;
   }
 
@@ -606,18 +742,36 @@ export class QuickCommandController {
   }
 
   async show() {
-    if (!this.config.enabled) {
+    if (!this.config.enabled || this.isQuitting) {
       return;
     }
 
     const quickWindow = await this.initWindow();
-    quickWindow.setBounds(this.getWindowBounds());
-    quickWindow.showInactive();
-    quickWindow.moveTop();
-    quickWindow.focus();
-    quickWindow.webContents.focus();
-    quickWindow.webContents.send('quick-command:show', this.getViewConfig());
-    this.updateDynamicLabelTimer();
+    if (
+      this.window !== quickWindow ||
+      quickWindow.isDestroyed() ||
+      !this.config.enabled ||
+      this.isQuitting
+    ) {
+      return;
+    }
+    try {
+      quickWindow.setBounds(this.getWindowBounds());
+      quickWindow.showInactive();
+      quickWindow.moveTop();
+      quickWindow.focus();
+      quickWindow.webContents.focus();
+      quickWindow.webContents.send('quick-command:show', this.getViewConfig());
+      Logger.info(
+        `Quick command window ${quickWindow.id} display state: visible=${quickWindow.isVisible()}, focused=${quickWindow.isFocused()}`,
+      );
+      this.updateDynamicLabelTimer();
+    } catch (error) {
+      if (this.window === quickWindow) {
+        this.resetWindow('show failed');
+      }
+      throw error;
+    }
   }
 
   hide() {
