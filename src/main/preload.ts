@@ -91,11 +91,18 @@ const electronHandler = {
     hide() {
       ipcRenderer.send('quick-command:hide');
     },
-    onShow(func: (config: QuickCommandViewConfig) => void) {
+    rendererReady() {
+      ipcRenderer.send('quick-command:renderer-ready');
+    },
+    acknowledgeShow(requestId: number) {
+      ipcRenderer.send('quick-command:presented', requestId);
+    },
+    onShow(func: (config: QuickCommandViewConfig, requestId?: number) => void) {
       const subscription = (
         _event: IpcRendererEvent,
         config: QuickCommandViewConfig,
-      ) => func(config);
+        requestId?: number,
+      ) => func(config, requestId);
       ipcRenderer.on('quick-command:show', subscription);
 
       return () => {

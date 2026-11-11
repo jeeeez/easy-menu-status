@@ -576,14 +576,25 @@ export function QuickCommandPage() {
   const [config, setConfig] =
     React.useState<QuickCommandViewConfig>(DEFAULT_CONFIG);
 
-  const focusInput = React.useCallback(() => {
-    window.requestAnimationFrame(() => {
+  const focusInput = React.useCallback(
+    (requestId?: number) => {
       window.requestAnimationFrame(() => {
-        inputRef.current?.focus({ preventScroll: true });
-        inputRef.current?.select();
+        window.requestAnimationFrame(() => {
+          inputRef.current?.focus({ preventScroll: true });
+          inputRef.current?.select();
+          if (
+            requestId !== undefined &&
+            inputRef.current &&
+            document.activeElement === inputRef.current &&
+            document.hasFocus()
+          ) {
+            quickCommandBridge?.acknowledgeShow(requestId);
+          }
+        });
       });
-    });
-  }, []);
+    },
+    [quickCommandBridge],
+  );
 
   const focusInputEnd = React.useCallback((cursorPosition?: number) => {
     window.requestAnimationFrame(() => {
@@ -608,18 +619,21 @@ export function QuickCommandPage() {
       .getConfig()
       .then(setConfig)
       .catch((loadError: Error) => setError(loadError.message));
-    const unsubscribeShow = quickCommandBridge.onShow((nextConfig) => {
-      setConfig(nextConfig);
-      setInput('');
-      setError('');
-      setIsComposing(false);
-      setApplicationSearch({ query: '', results: [] });
-      setSelectedIndex(0);
-      focusInput();
-    });
+    const unsubscribeShow = quickCommandBridge.onShow(
+      (nextConfig, requestId) => {
+        setConfig(nextConfig);
+        setInput('');
+        setError('');
+        setIsComposing(false);
+        setApplicationSearch({ query: '', results: [] });
+        setSelectedIndex(0);
+        focusInput(requestId);
+      },
+    );
     const unsubscribeConfigUpdate = quickCommandBridge.onConfigUpdate(
       (nextConfig) => setConfig(nextConfig),
     );
+    quickCommandBridge.rendererReady();
     focusInput();
 
     return () => {

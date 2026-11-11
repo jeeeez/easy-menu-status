@@ -166,6 +166,7 @@ const QUICK_COMMAND_ICON_PIXEL_SIZE = 68;
 const SHORTCUT_RECOVERY_DELAY = 300;
 const SHORTCUT_RECOVERY_RETRY_DELAY = 1000;
 const MAX_SHORTCUT_RECOVERY_ATTEMPTS = 3;
+const WINDOW_PRESENTATION_TIMEOUT = 1500;
 
 const DEFAULT_WEB_SEARCH_ENGINES: NormalizedWebSearchEngine[] = [
   {
@@ -200,6 +201,13 @@ export class QuickCommandController {
   private initPromise: Promise<BrowserWindow> | null = null;
   private registeredShortcut: string | null = null;
   private shortcutRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private showRequestId = 0;
+  private pendingPresentation: {
+    requestId: number;
+    window: BrowserWindow;
+    config: QuickCommandViewConfig;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
   private isQuitting = false;
   private dynamicLabelTimer: ReturnType<typeof setInterval> | null = null;
   private configRevision = 0;
@@ -231,6 +239,34 @@ export class QuickCommandController {
         this.openApplication(applicationPath),
     );
     ipcMain.on('quick-command:hide', () => this.hide());
+    ipcMain.on('quick-command:renderer-ready', (event) => {
+      const pending = this.pendingPresentation;
+      if (
+        pending &&
+        event.sender === pending.window.webContents &&
+        event.senderFrame === event.sender.mainFrame
+      ) {
+        event.sender.send(
+          'quick-command:show',
+          pending.config,
+          pending.requestId,
+        );
+      }
+    });
+    ipcMain.on('quick-command:presented', (event, requestId: unknown) => {
+      const pending = this.pendingPresentation;
+      if (
+        pending &&
+        requestId === pending.requestId &&
+        event.sender === pending.window.webContents &&
+        event.senderFrame === event.sender.mainFrame
+      ) {
+        Logger.info(
+          `Quick command window ${pending.window.id} presentation confirmed: request=${pending.requestId}`,
+        );
+        this.clearPresentation();
+      }
+    });
     app
       .whenReady()
       .then(() => {
@@ -252,6 +288,7 @@ export class QuickCommandController {
     app.once('before-quit', () => {
       this.isQuitting = true;
       this.clearShortcutRecovery();
+      this.clearPresentation();
       this.stopDynamicLabelTimer();
     });
     this.applicationSearch
@@ -279,6 +316,7 @@ export class QuickCommandController {
     this.iconRefreshRevision += 1;
     this.clearShortcutRecovery();
     this.updateShortcut();
+    if (!this.config.enabled) this.hide();
     if (this.window && !this.window.isDestroyed()) {
       this.window.webContents.send('quick-command:show', this.getViewConfig());
       this.updateDynamicLabelTimer();
@@ -614,6 +652,8 @@ export class QuickCommandController {
 
   private resetWindow(reason: string) {
     const previousWindow = this.window;
+    this.showRequestId += 1;
+    this.clearPresentation();
     this.window = null;
     this.initPromise = null;
     this.stopDynamicLabelTimer();
@@ -663,6 +703,8 @@ export class QuickCommandController {
       hasShadow: true,
       backgroundColor: '#00000000',
       webPreferences: {
+        // A stale macOS occlusion state must not suspend input focus/paint.
+        backgroundThrottling: false,
         preload: app.isPackaged
           ? path.join(__dirname, 'preload.js')
           : path.join(__dirname, '../../.erb/dll/preload.js'),
@@ -674,7 +716,15 @@ export class QuickCommandController {
     quickWindow.on('blur', () => {
       if (this.window !== quickWindow) return;
       Logger.info(`Quick command window ${quickWindow.id} blurred`);
-      this.hide();
+      setImmediate(() => {
+        if (
+          this.window === quickWindow &&
+          !quickWindow.isDestroyed() &&
+          !quickWindow.isFocused()
+        ) {
+          this.hide();
+        }
+      });
     });
     quickWindow.on('show', () => {
       Logger.info(`Quick command window ${quickWindow.id} shown`);
@@ -685,14 +735,6 @@ export class QuickCommandController {
     quickWindow.on('closed', () => {
       if (this.window === quickWindow) {
         this.resetWindow('closed');
-      }
-    });
-    quickWindow.webContents.on('did-finish-load', () => {
-      if (this.window === quickWindow) {
-        quickWindow.webContents.send(
-          'quick-command:show',
-          this.getViewConfig(),
-        );
       }
     });
     quickWindow.webContents.on('render-process-gone', (_event, details) => {
@@ -741,13 +783,29 @@ export class QuickCommandController {
     };
   }
 
-  async show() {
+  private clearPresentation() {
+    if (this.pendingPresentation) {
+      clearTimeout(this.pendingPresentation.timer);
+      this.pendingPresentation = null;
+    }
+  }
+
+  show() {
+    return this.showWindow(false);
+  }
+
+  private async showWindow(isRecovery: boolean) {
     if (!this.config.enabled || this.isQuitting) {
       return;
     }
 
-    const quickWindow = await this.initWindow();
+    const pendingWindow = this.initWindow();
+    const requestId = this.showRequestId + 1;
+    this.showRequestId = requestId;
+    this.clearPresentation();
+    const quickWindow = await pendingWindow;
     if (
+      requestId !== this.showRequestId ||
       this.window !== quickWindow ||
       quickWindow.isDestroyed() ||
       !this.config.enabled ||
@@ -756,12 +814,34 @@ export class QuickCommandController {
       return;
     }
     try {
+      const viewConfig = this.getViewConfig();
+      this.pendingPresentation = {
+        requestId,
+        window: quickWindow,
+        config: viewConfig,
+        timer: setTimeout(() => {
+          const pending = this.pendingPresentation;
+          if (!pending || pending.requestId !== requestId) return;
+          Logger.warn(
+            `Quick command window ${quickWindow.id} presentation timed out: recovery=${isRecovery}`,
+          );
+          this.resetWindow('presentation timed out');
+          if (!isRecovery) {
+            this.showWindow(true).catch((error: Error) => {
+              Logger.error(
+                `Recover quick command window failed: ${error.message}`,
+              );
+            });
+          }
+        }, WINDOW_PRESENTATION_TIMEOUT),
+      };
       quickWindow.setBounds(this.getWindowBounds());
-      quickWindow.showInactive();
+      // Electron panels can become key without activating the application.
+      quickWindow.show();
       quickWindow.moveTop();
       quickWindow.focus();
       quickWindow.webContents.focus();
-      quickWindow.webContents.send('quick-command:show', this.getViewConfig());
+      quickWindow.webContents.send('quick-command:show', viewConfig, requestId);
       Logger.info(
         `Quick command window ${quickWindow.id} display state: visible=${quickWindow.isVisible()}, focused=${quickWindow.isFocused()}`,
       );
@@ -775,7 +855,15 @@ export class QuickCommandController {
   }
 
   hide() {
+    this.showRequestId += 1;
+    this.clearPresentation();
     this.stopDynamicLabelTimer();
+    if (process.platform === 'darwin') {
+      // Reusing a hidden macOS panel can leave native/Chromium visibility out
+      // of sync after wake. Keep command caches, but recreate the panel.
+      this.resetWindow('hidden');
+      return;
+    }
     if (this.window && !this.window.isDestroyed()) {
       this.window.hide();
     }
