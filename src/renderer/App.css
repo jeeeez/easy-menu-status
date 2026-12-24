@@ -974,6 +974,9 @@ a:hover {
 
 .quick-command-engine-action {
   grid-area: action;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--quick-command-muted);
   font-size: 12px;
   font-weight: 650;
@@ -981,6 +984,36 @@ a:hover {
   text-align: right;
   justify-self: end;
   transition: color var(--quick-command-motion-duration) ease;
+}
+
+.quick-command-engine-spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: quick-command-spin 0.7s linear infinite;
+}
+
+.quick-command-engine-countdown {
+  min-width: 20px;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+
+@keyframes quick-command-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-command-engine-spinner {
+    animation-duration: 1.8s;
+  }
 }
 
 .quick-command-engine--active .quick-command-engine-description,

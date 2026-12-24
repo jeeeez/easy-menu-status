@@ -88,6 +88,9 @@ const electronHandler = {
         applicationPath,
       ) as Promise<QuickCommandResult>;
     },
+    setVisibleCommands(names: string[]) {
+      ipcRenderer.send('quick-command:set-visible-commands', names);
+    },
     hide() {
       ipcRenderer.send('quick-command:hide');
     },

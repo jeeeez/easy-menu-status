@@ -9,7 +9,7 @@ import {
   screen,
   shell,
 } from 'electron';
-import { execSync, spawn } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { resolveHtmlPath } from './util';
 import { WindowSizeProp } from './types';
 import { WindowManager } from './windows/window-manager';
@@ -145,6 +145,8 @@ export interface QuickCommandViewConfig {
     description?: string;
     action: QuickCommandAction;
     requiresInput?: boolean;
+    isLoading?: boolean;
+    nextUpdateAt?: number;
   }>;
 }
 
@@ -209,7 +211,7 @@ export class QuickCommandController {
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
   private isQuitting = false;
-  private dynamicLabelTimer: ReturnType<typeof setInterval> | null = null;
+  private dynamicLabelTimer: ReturnType<typeof setTimeout> | null = null;
   private configRevision = 0;
   private iconRefreshRevision = 0;
   private commandIconCache = new Map<string, string | undefined>();
@@ -221,6 +223,8 @@ export class QuickCommandController {
       updatedAt: number;
     }
   >();
+  private commandValueRefreshInFlight = new Set<string>();
+  private visibleCommandNames = new Set<string>();
   private config: NormalizedQuickCommandConfig =
     QuickCommandController.normalizeConfig();
 
@@ -239,6 +243,24 @@ export class QuickCommandController {
         this.openApplication(applicationPath),
     );
     ipcMain.on('quick-command:hide', () => this.hide());
+    ipcMain.on(
+      'quick-command:set-visible-commands',
+      (event, names: unknown) => {
+        if (
+          !this.window ||
+          this.window.isDestroyed() ||
+          event.sender !== this.window.webContents ||
+          event.senderFrame !== event.sender.mainFrame
+        ) {
+          return;
+        }
+        this.setVisibleCommands(
+          Array.isArray(names)
+            ? names.filter((name): name is string => typeof name === 'string')
+            : [],
+        );
+      },
+    );
     ipcMain.on('quick-command:renderer-ready', (event) => {
       const pending = this.pendingPresentation;
       if (
@@ -311,6 +333,7 @@ export class QuickCommandController {
     if (revision !== this.configRevision) return;
 
     this.commandValueLabelCache.clear();
+    this.commandValueRefreshInFlight.clear();
     this.commandIconCache = commandIconCache;
     this.config = normalizedConfig;
     this.iconRefreshRevision += 1;
@@ -563,18 +586,41 @@ export class QuickCommandController {
       appSearchEnabled: this.config.appSearchEnabled,
       openInBrowserEnabled: this.config.openInBrowser.profiles.length > 0,
       theme: this.config.theme,
-      commands: this.config.commands.map((command) => ({
-        name: command.name,
-        label: this.getViewCommandLabel(command),
-        icon: command.icon
-          ? this.commandIconCache.get(command.icon)
-          : undefined,
-        aliases: command.aliases,
-        description: command.description,
-        action: command.action,
-        requiresInput: this.commandRequiresInput(command),
-      })),
+      commands: this.config.commands.map((command) => {
+        const updateInterval = this.getDynamicLabelInterval(command);
+        const cacheKey = this.getCommandValueCacheKey(command);
+        const cachedValue = this.commandValueLabelCache.get(cacheKey);
+        const isLoading = command.label.includes('{{CommandValue}}')
+          ? this.commandValueRefreshInFlight.has(cacheKey)
+          : false;
+        const nextUpdateAt =
+          updateInterval > 0 && cachedValue && !isLoading
+            ? cachedValue.updatedAt + updateInterval
+            : undefined;
+        return {
+          name: command.name,
+          label: this.getViewCommandLabel(command),
+          icon: command.icon
+            ? this.commandIconCache.get(command.icon)
+            : undefined,
+          aliases: command.aliases,
+          description: command.description,
+          action: command.action,
+          requiresInput: this.commandRequiresInput(command),
+          isLoading,
+          nextUpdateAt,
+        };
+      }),
     };
+  }
+
+  private pushViewConfigUpdate() {
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.webContents.send(
+        'quick-command:update-config',
+        this.getViewConfig(),
+      );
+    }
   }
 
   private updateShortcut() {
@@ -656,6 +702,7 @@ export class QuickCommandController {
     this.clearPresentation();
     this.window = null;
     this.initPromise = null;
+    this.visibleCommandNames.clear();
     this.stopDynamicLabelTimer();
     if (previousWindow && !previousWindow.isDestroyed()) {
       Logger.info(`Reset quick command window ${previousWindow.id}: ${reason}`);
@@ -857,6 +904,7 @@ export class QuickCommandController {
   hide() {
     this.showRequestId += 1;
     this.clearPresentation();
+    this.visibleCommandNames.clear();
     this.stopDynamicLabelTimer();
     if (process.platform === 'darwin') {
       // Reusing a hidden macOS panel can leave native/Chromium visibility out
@@ -1023,15 +1071,19 @@ export class QuickCommandController {
     return parsedUrl.toString();
   }
 
-  private runShellCommand(shellCommand: string): string {
-    try {
-      return execSync(shellCommand).toString().trim();
-    } catch (error: any) {
-      Logger.error(
-        `Execute command '${shellCommand}' failed: ${error.message}`,
-      );
-      throw new Error(error.message);
-    }
+  private runShellCommandAsync(shellCommand: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      exec(shellCommand, { encoding: 'utf8' }, (error, stdout) => {
+        if (error) {
+          Logger.error(
+            `Execute command '${shellCommand}' failed: ${error.message}`,
+          );
+          reject(new Error(error.message));
+          return;
+        }
+        resolve(stdout.trim());
+      });
+    });
   }
 
   private getCommandValueCacheKey(command: NormalizedQuickCommandCommand) {
@@ -1052,17 +1104,79 @@ export class QuickCommandController {
       : DEFAULT_COMMAND_VALUE_UPDATE_INTERVAL;
   }
 
-  private getDynamicLabelUpdateInterval() {
-    const intervals = this.config.commands
-      .map((command) => this.getDynamicLabelInterval(command))
-      .filter((interval) => interval > 0);
+  private getNextDynamicLabelDueAt(now: number) {
+    let earliestDueAt: number | null = null;
+    this.config.commands.forEach((command) => {
+      if (!this.visibleCommandNames.has(command.name.toLowerCase())) {
+        return;
+      }
+      const updateInterval = this.getDynamicLabelInterval(command);
+      if (!updateInterval) {
+        return;
+      }
+      const cacheKey = this.getCommandValueCacheKey(command);
+      if (this.commandValueRefreshInFlight.has(cacheKey)) {
+        return;
+      }
+      const cachedValue = this.commandValueLabelCache.get(cacheKey);
+      const dueAt = cachedValue ? cachedValue.updatedAt + updateInterval : now;
+      if (earliestDueAt === null || dueAt < earliestDueAt) {
+        earliestDueAt = dueAt;
+      }
+    });
 
-    return intervals.length > 0 ? Math.min(...intervals) : 0;
+    return earliestDueAt;
+  }
+
+  private setVisibleCommands(names: string[]) {
+    const previousVisibleNames = this.visibleCommandNames;
+    this.visibleCommandNames = new Set(names.map((name) => name.toLowerCase()));
+    this.refreshVisibleCommandLabels(previousVisibleNames);
+    this.updateDynamicLabelTimer();
+  }
+
+  private refreshVisibleCommandLabels(previousVisibleNames?: Set<string>) {
+    if (this.isQuitting || this.visibleCommandNames.size === 0) {
+      return;
+    }
+
+    const now = Date.now();
+    let startedAny = false;
+    this.config.commands.forEach((command) => {
+      const commandKey = command.name.toLowerCase();
+      if (!this.visibleCommandNames.has(commandKey)) {
+        return;
+      }
+      if (!command.label.includes('{{CommandValue}}') || !command.command) {
+        return;
+      }
+
+      const newlyVisible = previousVisibleNames
+        ? !previousVisibleNames.has(commandKey)
+        : false;
+      const updateInterval = this.getDynamicLabelInterval(command);
+      const cacheKey = this.getCommandValueCacheKey(command);
+      const cachedValue = this.commandValueLabelCache.get(cacheKey);
+      if (
+        newlyVisible ||
+        !cachedValue ||
+        (updateInterval > 0 && now - cachedValue.updatedAt >= updateInterval)
+      ) {
+        if (!this.commandValueRefreshInFlight.has(cacheKey)) {
+          startedAny = true;
+          this.refreshCommandValueLabel(command);
+        }
+      }
+    });
+
+    if (startedAny) {
+      this.pushViewConfigUpdate();
+    }
   }
 
   private stopDynamicLabelTimer() {
     if (this.dynamicLabelTimer) {
-      clearInterval(this.dynamicLabelTimer);
+      clearTimeout(this.dynamicLabelTimer);
       this.dynamicLabelTimer = null;
     }
   }
@@ -1070,34 +1184,33 @@ export class QuickCommandController {
   private updateDynamicLabelTimer() {
     this.stopDynamicLabelTimer();
 
-    const updateInterval = this.getDynamicLabelUpdateInterval();
-    if (
-      !updateInterval ||
-      !this.window ||
-      this.window.isDestroyed() ||
-      !this.window.isVisible()
-    ) {
+    if (!this.window || this.window.isDestroyed() || !this.window.isVisible()) {
       return;
     }
 
-    this.dynamicLabelTimer = setInterval(() => {
+    const now = Date.now();
+    const earliestDueAt = this.getNextDynamicLabelDueAt(now);
+    if (earliestDueAt === null) {
+      return;
+    }
+
+    const delay = Math.max(0, earliestDueAt - now);
+    this.dynamicLabelTimer = setTimeout(() => {
+      this.dynamicLabelTimer = null;
       if (
         !this.window ||
         this.window.isDestroyed() ||
         !this.window.isVisible()
       ) {
-        this.stopDynamicLabelTimer();
         return;
       }
 
-      this.window.webContents.send(
-        'quick-command:update-config',
-        this.getViewConfig(),
-      );
-    }, updateInterval);
+      this.refreshVisibleCommandLabels();
+      this.updateDynamicLabelTimer();
+    }, delay);
   }
 
-  private getCommandValue(
+  private async getCommandValue(
     command: NormalizedQuickCommandCommand,
     query: string,
   ) {
@@ -1105,9 +1218,59 @@ export class QuickCommandController {
       return '';
     }
 
-    return this.runShellCommand(
+    return this.runShellCommandAsync(
       this.applyTemplate(command.command, query, false),
     );
+  }
+
+  private async refreshCommandValueLabel(
+    command: NormalizedQuickCommandCommand,
+  ) {
+    if (!command.command || this.isQuitting) {
+      return;
+    }
+
+    const cacheKey = this.getCommandValueCacheKey(command);
+    if (this.commandValueRefreshInFlight.has(cacheKey)) {
+      return;
+    }
+
+    const { configRevision } = this;
+    const shellCommand = this.applyTemplate(command.command, '', false);
+    this.commandValueRefreshInFlight.add(cacheKey);
+    Logger.info(`Quick command label refresh start: '${command.name}'`);
+
+    try {
+      let value: string;
+      try {
+        value = await this.runShellCommandAsync(shellCommand);
+      } catch (error: any) {
+        Logger.error(
+          `Resolve quick command label '${command.name}' failed: ${error.message}`,
+        );
+        value = 'Error';
+      }
+
+      if (configRevision !== this.configRevision || this.isQuitting) {
+        return;
+      }
+
+      this.commandValueLabelCache.set(cacheKey, {
+        value,
+        updatedAt: Date.now(),
+      });
+      Logger.info(
+        `Quick command label refresh done: '${command.name}' (len=${value.length})`,
+      );
+    } finally {
+      if (configRevision === this.configRevision) {
+        this.commandValueRefreshInFlight.delete(cacheKey);
+        if (!this.isQuitting) {
+          this.pushViewConfigUpdate();
+          this.updateDynamicLabelTimer();
+        }
+      }
+    }
   }
 
   private getViewCommandLabel(command: NormalizedQuickCommandCommand) {
@@ -1115,34 +1278,12 @@ export class QuickCommandController {
       return command.label;
     }
 
-    const updateInterval = this.getDynamicLabelInterval(command);
     const cacheKey = this.getCommandValueCacheKey(command);
     const cachedValue = this.commandValueLabelCache.get(cacheKey);
-    const now = Date.now();
-    if (
-      cachedValue &&
-      (!updateInterval || now - cachedValue.updatedAt < updateInterval)
-    ) {
-      return command.label.replace(/\{\{CommandValue\}\}/g, cachedValue.value);
-    }
-
-    try {
-      const commandValue = this.getCommandValue(command, '');
-      this.commandValueLabelCache.set(cacheKey, {
-        value: commandValue,
-        updatedAt: now,
-      });
-      return command.label.replace(/\{\{CommandValue\}\}/g, commandValue);
-    } catch (error: any) {
-      Logger.error(
-        `Resolve quick command label '${command.name}' failed: ${error.message}`,
-      );
-      this.commandValueLabelCache.set(cacheKey, {
-        value: 'Error',
-        updatedAt: now,
-      });
-      return command.label.replace(/\{\{CommandValue\}\}/g, 'Error');
-    }
+    return command.label.replace(
+      /\{\{CommandValue\}\}/g,
+      cachedValue ? cachedValue.value : '...',
+    );
   }
 
   private commandRequiresInput(command: NormalizedQuickCommandCommand) {
@@ -1187,7 +1328,13 @@ export class QuickCommandController {
     }
 
     if (command.action === 'copy-value') {
-      const commandValue = this.getCommandValue(command, query);
+      const commandValue = await this.getCommandValue(command, query);
+      if (!query && command.command) {
+        this.commandValueLabelCache.set(this.getCommandValueCacheKey(command), {
+          value: commandValue,
+          updatedAt: Date.now(),
+        });
+      }
       const valueTemplate = command.value || commandValue || query;
       const value = this.applyTemplate(valueTemplate, query, false).replace(
         /\{\{CommandValue\}\}/g,
@@ -1205,7 +1352,7 @@ export class QuickCommandController {
         false,
       );
       Logger.info(`Quick command execute '${command.name}': ${actionCommand}`);
-      this.runShellCommand(actionCommand);
+      await this.runShellCommandAsync(actionCommand);
       return;
     }
 

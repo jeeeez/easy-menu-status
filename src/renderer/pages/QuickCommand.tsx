@@ -33,6 +33,8 @@ interface QuickCommandEntry {
   description?: string;
   action: QuickCommandAction;
   requiresInput?: boolean;
+  isLoading?: boolean;
+  nextUpdateAt?: number;
 }
 
 interface QuickCommandViewConfig {
@@ -575,6 +577,7 @@ export function QuickCommandPage() {
   }>({ query: '', results: [] });
   const [config, setConfig] =
     React.useState<QuickCommandViewConfig>(DEFAULT_CONFIG);
+  const [now, setNow] = React.useState(() => Date.now());
 
   const focusInput = React.useCallback(
     (requestId?: number) => {
@@ -615,12 +618,19 @@ export function QuickCommandPage() {
       return undefined;
     }
 
+    let receivedConfigPush = false;
     quickCommandBridge
       .getConfig()
-      .then(setConfig)
+      .then((initialConfig) => {
+        if (!receivedConfigPush) {
+          setConfig(initialConfig);
+        }
+        return initialConfig;
+      })
       .catch((loadError: Error) => setError(loadError.message));
     const unsubscribeShow = quickCommandBridge.onShow(
       (nextConfig, requestId) => {
+        receivedConfigPush = true;
         setConfig(nextConfig);
         setInput('');
         setError('');
@@ -631,7 +641,10 @@ export function QuickCommandPage() {
       },
     );
     const unsubscribeConfigUpdate = quickCommandBridge.onConfigUpdate(
-      (nextConfig) => setConfig(nextConfig),
+      (nextConfig) => {
+        receivedConfigPush = true;
+        setConfig(nextConfig);
+      },
     );
     quickCommandBridge.rendererReady();
     focusInput();
@@ -745,6 +758,19 @@ export function QuickCommandPage() {
   ).slice(0, MAX_VISIBLE_RESULTS);
   const selectedItem = visibleItems[selectedIndex] ?? visibleItems[0];
   const resultListKey = visibleItems.map(getListItemKey).join('\n');
+  const visibleCommandNamesKey = visibleItems
+    .filter(
+      (item): item is Extract<QuickCommandListItem, { kind: 'command' }> =>
+        item.kind === 'command',
+    )
+    .map((item) => item.command.name)
+    .join('\n');
+  const hasCountdown = visibleItems.some(
+    (item) =>
+      item.kind === 'command' &&
+      !item.command.isLoading &&
+      typeof item.command.nextUpdateAt === 'number',
+  );
   const quickCommandStyle = React.useMemo<QuickCommandStyle>(
     () => ({
       ...getQuickCommandThemeCssVariables(config.theme.tokens),
@@ -755,6 +781,26 @@ export function QuickCommandPage() {
   React.useEffect(() => {
     setSelectedIndex(0);
   }, [input, resultListKey]);
+
+  React.useEffect(() => {
+    if (!quickCommandBridge?.setVisibleCommands) {
+      return;
+    }
+    quickCommandBridge.setVisibleCommands(
+      visibleCommandNamesKey ? visibleCommandNamesKey.split('\n') : [],
+    );
+  }, [quickCommandBridge, visibleCommandNamesKey]);
+
+  React.useEffect(() => {
+    if (!hasCountdown) {
+      return undefined;
+    }
+    setNow(Date.now());
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [hasCountdown]);
 
   const selectCommand = React.useCallback(
     (command?: QuickCommandEntry) => {
@@ -1019,7 +1065,26 @@ export function QuickCommandPage() {
                       </small>
                     ) : null}
                   </span>
-                  <span className="quick-command-engine-action">{action}</span>
+                  <span className="quick-command-engine-action">
+                    {!isApplication && item.command.isLoading ? (
+                      <span
+                        className="quick-command-engine-spinner"
+                        aria-label="Loading"
+                        role="status"
+                      />
+                    ) : null}
+                    {!isApplication &&
+                    !item.command.isLoading &&
+                    typeof item.command.nextUpdateAt === 'number' ? (
+                      <span className="quick-command-engine-countdown">
+                        {Math.max(
+                          0,
+                          Math.ceil((item.command.nextUpdateAt - now) / 1000),
+                        )}
+                      </span>
+                    ) : null}
+                    <span>{action}</span>
+                  </span>
                 </button>
               );
             })}
