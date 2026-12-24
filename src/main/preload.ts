@@ -10,7 +10,10 @@ import type {
   QuickCommandResult,
   QuickCommandViewConfig,
 } from './quick-command';
-import type { ApplicationSearchResult } from './application-search';
+import type {
+  ApplicationSearchResult,
+  ListedApplication,
+} from './application-search';
 import type { TideEditorConfig, SettingsConfigResult } from '../shared/config';
 import {
   SETTINGS_ICON_MAX_INPUT_BYTES,
@@ -34,7 +37,8 @@ export type InvokeChannels =
   | 'settings:preview-icon'
   | 'settings:list-local-icons'
   | 'settings:delete-local-icon'
-  | 'settings:reveal-local-icon';
+  | 'settings:reveal-local-icon'
+  | 'settings:list-applications';
 
 function importIcon(request: SettingsIconImportRequest) {
   return ipcRenderer.invoke(
@@ -199,6 +203,12 @@ const electronHandler = {
         'settings:reveal-local-icon',
         fileName,
       ) as Promise<SettingsLocalIconRevealResult>;
+    },
+    listApplications() {
+      return ipcRenderer.invoke('settings:list-applications') as Promise<
+        | { ok: true; applications: ListedApplication[] }
+        | { ok: false; error: string }
+      >;
     },
   },
 };

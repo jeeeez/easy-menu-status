@@ -7,7 +7,6 @@ import {
   ipcMain,
   powerMonitor,
   screen,
-  shell,
 } from 'electron';
 import { exec, spawn } from 'node:child_process';
 import { resolveHtmlPath } from './util';
@@ -28,13 +27,16 @@ import {
 } from '../shared/browser-routing';
 import { ApplicationSearchService } from './application-search';
 import { openUrlInBrowser } from './open-in-browser';
-import { BUILT_IN_GOOGLE_WEB_SEARCH_ENGINE } from '../shared/config';
+import {
+  BUILT_IN_GOOGLE_WEB_SEARCH_ENGINE,
+  QUICK_COMMAND_COUNTDOWN_STYLES,
+  QuickCommandCountdownStyle,
+} from '../shared/config';
 import { loadConfiguredIcon } from './configured-icon';
 import { restrictWindowNavigation } from './helpers/window';
 
 type WebSearchOpenTarget = 'external' | 'browser-window';
 type QuickCommandAction =
-  | 'web-search'
   | 'browser-window'
   | 'copy-value'
   | 'execute-command'
@@ -61,14 +63,15 @@ export interface QuickCommandWebSearchEngine {
 
 export interface QuickCommandConfiguredCommand {
   name: string;
-  label: string;
+  label?: string;
   icon?: string;
   command?: string;
   aliases?: string[];
   description?: string;
-  action: QuickCommandAction;
+  action: QuickCommandAction | 'web-search';
   url?: string;
   openIn?: WebSearchOpenTarget;
+  profileId?: string;
   size?: WindowSizeProp;
   value?: string;
   requiresInput?: boolean;
@@ -82,8 +85,10 @@ export interface QuickCommandConfig {
   theme?: string;
   themes?: Record<string, QuickCommandCustomTheme>;
   commands?: QuickCommandConfiguredCommand[];
+  countdownStyle?: QuickCommandCountdownStyle;
   appSearch?: {
     enabled?: boolean;
+    blacklist?: string[];
   };
   openInBrowser?: OpenInBrowserConfig;
   webSearch?: {
@@ -109,6 +114,7 @@ interface NormalizedQuickCommandCommand {
   action: QuickCommandAction;
   url?: string;
   openIn?: WebSearchOpenTarget;
+  profileId?: string;
   size?: WindowSizeProp;
   value?: string;
   requiresInput?: boolean;
@@ -126,8 +132,10 @@ interface NormalizedQuickCommandConfig {
   shortcut: string;
   defaultCommand: string;
   appSearchEnabled: boolean;
+  appSearchBlacklist: string[];
   openInBrowser: NormalizedOpenInBrowserConfig;
   theme: QuickCommandResolvedTheme;
+  countdownStyle: QuickCommandCountdownStyle;
   commands: NormalizedQuickCommandCommand[];
 }
 
@@ -137,6 +145,7 @@ export interface QuickCommandViewConfig {
   appSearchEnabled: boolean;
   openInBrowserEnabled: boolean;
   theme: QuickCommandResolvedTheme;
+  countdownStyle: QuickCommandCountdownStyle;
   commands: Array<{
     name: string;
     label: string;
@@ -147,6 +156,7 @@ export interface QuickCommandViewConfig {
     requiresInput?: boolean;
     isLoading?: boolean;
     nextUpdateAt?: number;
+    updateInterval?: number;
   }>;
 }
 
@@ -404,9 +414,11 @@ export class QuickCommandController {
         Boolean(command),
       );
     const webSearchCommands =
-      config.webSearch?.enabled === false
-        ? []
-        : QuickCommandController.normalizeWebSearchCommands(config.webSearch);
+      config.webSearch &&
+      config.webSearch.enabled !== false &&
+      (config.webSearch.engines?.length ?? 0) > 0
+        ? QuickCommandController.normalizeWebSearchCommands(config.webSearch)
+        : [];
     const commands = QuickCommandController.dedupeCommands([
       ...configuredCommands,
       SETTINGS_COMMAND,
@@ -414,15 +426,28 @@ export class QuickCommandController {
     ]);
     const firstCommand = commands[0];
 
+    const countdownStyle =
+      config.countdownStyle &&
+      QUICK_COMMAND_COUNTDOWN_STYLES.includes(config.countdownStyle)
+        ? config.countdownStyle
+        : 'number';
+
     return {
       enabled: config.enabled ?? true,
       shortcut: config.shortcut || DEFAULT_SHORTCUT,
       appSearchEnabled:
         process.platform === 'darwin' && config.appSearch?.enabled !== false,
+      appSearchBlacklist: Array.isArray(config.appSearch?.blacklist)
+        ? config.appSearch.blacklist
+            .filter((entry): entry is string => typeof entry === 'string')
+            .map((entry) => entry.trim())
+            .filter(Boolean)
+        : [],
       openInBrowser: QuickCommandController.normalizeOpenInBrowser(
         config.openInBrowser,
       ),
       theme: normalizeQuickCommandTheme(config.theme, config.themes),
+      countdownStyle,
       defaultCommand:
         config.defaultCommand ||
         config.webSearch?.defaultEngine ||
@@ -507,28 +532,40 @@ export class QuickCommandController {
   private static normalizeConfiguredCommand(
     command: QuickCommandConfiguredCommand,
   ): NormalizedQuickCommandCommand | null {
-    if (!command || !command.name || !command.label || !command.action) {
+    if (!command || !command.name || !command.action) {
       return null;
     }
 
     const name = command.name.trim();
-    const label = command.label.trim();
-    if (!name || !label) {
+    const label = typeof command.label === 'string' ? command.label.trim() : '';
+    if (!name) {
       return null;
+    }
+
+    let normalizedAction: QuickCommandAction;
+    if (command.action === 'web-search') {
+      normalizedAction =
+        command.openIn === 'browser-window'
+          ? 'browser-window'
+          : 'open-in-browser';
+    } else {
+      normalizedAction = command.action;
     }
 
     const normalizedCommand: NormalizedQuickCommandCommand = {
       ...command,
       name,
       label,
+      action: normalizedAction,
       icon: command.icon?.trim() || undefined,
       aliases: command.aliases ?? [],
       openIn: command.openIn ?? 'external',
+      profileId: command.profileId?.trim() || undefined,
       description: command.description,
     };
 
     if (
-      ['web-search', 'browser-window'].includes(normalizedCommand.action) &&
+      normalizedCommand.action === 'browser-window' &&
       !normalizedCommand.url
     ) {
       return null;
@@ -559,7 +596,10 @@ export class QuickCommandController {
       name: engine.command,
       label: engine.name,
       aliases: engine.aliases,
-      action: 'web-search',
+      action:
+        engine.openIn === 'browser-window'
+          ? 'browser-window'
+          : 'open-in-browser',
       url: engine.url,
       openIn: engine.openIn,
       size: engine.size,
@@ -586,6 +626,7 @@ export class QuickCommandController {
       appSearchEnabled: this.config.appSearchEnabled,
       openInBrowserEnabled: this.config.openInBrowser.profiles.length > 0,
       theme: this.config.theme,
+      countdownStyle: this.config.countdownStyle,
       commands: this.config.commands.map((command) => {
         const updateInterval = this.getDynamicLabelInterval(command);
         const cacheKey = this.getCommandValueCacheKey(command);
@@ -609,6 +650,7 @@ export class QuickCommandController {
           requiresInput: this.commandRequiresInput(command),
           isLoading,
           nextUpdateAt,
+          updateInterval: updateInterval > 0 ? updateInterval : undefined,
         };
       }),
     };
@@ -932,6 +974,10 @@ export class QuickCommandController {
       .map((identifier) => identifier.toLowerCase());
   }
 
+  listApplications() {
+    return this.applicationSearch.listAll();
+  }
+
   private async searchApplications(query: unknown) {
     if (!this.config.appSearchEnabled || typeof query !== 'string') return [];
 
@@ -942,6 +988,7 @@ export class QuickCommandController {
       return await this.applicationSearch.search(
         normalizedQuery,
         MAX_VISIBLE_RESULTS,
+        this.config.appSearchBlacklist,
       );
     } catch (error: any) {
       Logger.error(`Search applications failed: ${error.message}`);
@@ -1290,7 +1337,7 @@ export class QuickCommandController {
     if (typeof command.requiresInput === 'boolean') {
       return command.requiresInput;
     }
-    return ['web-search', 'open-in-browser'].includes(command.action);
+    return command.action === 'open-in-browser';
   }
 
   private async executeResolvedCommand(
@@ -1298,24 +1345,7 @@ export class QuickCommandController {
     query: string,
   ) {
     if (this.commandRequiresInput(command) && !query) {
-      throw new Error(`Type input for ${command.label}`);
-    }
-
-    if (command.action === 'web-search') {
-      const url = this.normalizeHttpUrl(
-        this.buildUrl(command.url || '', query, true),
-      );
-      Logger.info(`Quick command web search '${command.name}': ${query}`);
-
-      if (command.openIn === 'browser-window') {
-        await WindowManager.instance(`Web Search: ${command.label}`).init(
-          url,
-          command.size,
-        );
-      } else {
-        await shell.openExternal(url);
-      }
-      return;
+      throw new Error(`Type input for ${command.label || command.name}`);
     }
 
     if (command.action === 'browser-window') {
@@ -1360,7 +1390,12 @@ export class QuickCommandController {
       const browserUrl = command.url
         ? this.buildUrl(command.url, query, false)
         : query;
-      openUrlInBrowser(browserUrl, this.config.openInBrowser, command.name);
+      openUrlInBrowser(
+        browserUrl,
+        this.config.openInBrowser,
+        command.name,
+        command.profileId,
+      );
       return;
     }
 

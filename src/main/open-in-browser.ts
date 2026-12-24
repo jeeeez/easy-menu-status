@@ -63,13 +63,20 @@ function findProfile(profiles: BrowserProfileConfig[], profileId: string) {
 export function resolveBrowserProfile(
   hostname: string,
   config: OpenInBrowserConfig,
+  profileIdOverride?: string,
 ) {
   const profiles = config.profiles ?? [];
-  const domainProfile = config.domainProfiles?.find((rule) =>
-    rule.domains.some((domain) => domainMatches(hostname, domain)),
-  );
+  const trimmedOverride = profileIdOverride?.trim();
+  const domainProfile = trimmedOverride
+    ? undefined
+    : config.domainProfiles?.find((rule) =>
+        rule.domains.some((domain) => domainMatches(hostname, domain)),
+      );
   const profileId =
-    domainProfile?.profileId || config.defaultProfileId || profiles[0]?.id;
+    trimmedOverride ||
+    domainProfile?.profileId ||
+    config.defaultProfileId ||
+    profiles[0]?.id;
 
   if (!profileId) {
     throw new Error('No browser profile configured');
@@ -95,10 +102,11 @@ export function openUrlInBrowser(
   input: string,
   config: OpenInBrowserConfig,
   sourceName: string,
+  profileIdOverride?: string,
 ) {
   const url = normalizeInputUrl(input);
   const { hostname } = new URL(url);
-  const profile = resolveBrowserProfile(hostname, config);
+  const profile = resolveBrowserProfile(hostname, config, profileIdOverride);
   const browserPath = expandHomePath(profile.path.trim());
   const profileDirectory = profile.profileDirectory.trim();
 

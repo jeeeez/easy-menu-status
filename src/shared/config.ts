@@ -30,7 +30,6 @@ export interface CustomWindowSize {
 export type ConfigWindowSize = WindowSizePreset | CustomWindowSize;
 
 export const QUICK_COMMAND_ACTIONS = [
-  'web-search',
   'browser-window',
   'copy-value',
   'execute-command',
@@ -50,7 +49,7 @@ export const BUILT_IN_ICON_NAMES = [
 
 export interface QuickCommandEditorEntry {
   name: string;
-  label: string;
+  label?: string;
   icon?: string;
   command?: string;
   aliases?: string[];
@@ -58,6 +57,7 @@ export interface QuickCommandEditorEntry {
   action: QuickCommandEditorAction;
   url?: string;
   openIn?: 'external' | 'browser-window';
+  profileId?: string;
   size?: ConfigWindowSize;
   value?: string;
   requiresInput?: boolean;
@@ -96,8 +96,19 @@ export interface WebSearchEditorConfig {
 
 export interface AppSearchEditorConfig {
   enabled?: boolean;
+  blacklist?: string[];
   [key: string]: unknown;
 }
+
+export const QUICK_COMMAND_COUNTDOWN_STYLES = [
+  'number',
+  'background-fill',
+  'border-marquee',
+  'bottom-bar',
+] as const;
+
+export type QuickCommandCountdownStyle =
+  (typeof QUICK_COMMAND_COUNTDOWN_STYLES)[number];
 
 export interface QuickCommandEditorConfig {
   enabled?: boolean;
@@ -109,31 +120,7 @@ export interface QuickCommandEditorConfig {
   appSearch?: AppSearchEditorConfig;
   openInBrowser?: OpenInBrowserConfig;
   webSearch?: WebSearchEditorConfig;
-  [key: string]: unknown;
-}
-
-export const MENU_ITEM_KINDS = [
-  'browser-window',
-  'copy-value',
-  'execute-command',
-  'quit-app',
-  'submenu',
-  'separator',
-] as const;
-
-export type MenuItemKind = (typeof MENU_ITEM_KINDS)[number];
-
-export interface MenuItemEditorConfig {
-  label: string;
-  action?: Exclude<MenuItemKind, 'submenu' | 'separator'>;
-  type?: 'normal' | 'separator' | 'submenu';
-  url?: string;
-  size?: ConfigWindowSize;
-  command?: string;
-  value?: string;
-  maxLabelLength?: number;
-  autoUpdateInterval?: number;
-  submenu?: MenuItemEditorConfig[];
+  countdownStyle?: QuickCommandCountdownStyle;
   [key: string]: unknown;
 }
 
@@ -148,7 +135,6 @@ export interface TideEditorConfig {
   icon?: string | TrayIconEditorConfig;
   title?: string;
   description?: string;
-  menus?: MenuItemEditorConfig[];
   quickCommand?: QuickCommandEditorConfig;
   [key: string]: unknown;
 }

@@ -5,14 +5,10 @@ import {
   QuickCommandEditorConfig,
 } from '../../shared/config';
 import {
-  DEFAULT_QUICK_COMMAND_THEME,
-  QUICK_COMMAND_PRESET_THEMES,
-  QuickCommandPresetTheme,
-} from '../../shared/quick-command-theme';
-import {
   BrowserProfilesEditor,
   DomainProfilesEditor,
   IconImportField,
+  LocalIconsManagerField,
   NumberField,
   SelectField,
   TextField,
@@ -28,44 +24,15 @@ interface IconConfigSectionProps extends ConfigSectionProps {
   iconTargetRevision?: number;
 }
 
-const THEME_LABELS: Record<QuickCommandPresetTheme, string> = {
-  'alfred-classic': 'Alfred Classic',
-  'macos-glass': 'macOS Glass',
-  'spotlight-light': 'Spotlight Light',
-  'minimal-mono': 'Minimal Mono',
-  'neo-brutalism': 'Neo Brutalism',
-  'fluent-mica': 'Fluent Mica',
-  'material-expressive': 'Material Expressive',
-  terminal: 'Terminal',
-  catppuccin: 'Catppuccin',
-  nord: 'Nord',
-  dracula: 'Dracula',
-};
-
-const THEME_SWATCHES: Record<
-  QuickCommandPresetTheme,
-  [string, string, string]
-> = {
-  'alfred-classic': ['#20242c', '#f6f2ea', '#ffb454'],
-  'macos-glass': ['#e2e8f1', '#ffffff', '#0a84ff'],
-  'spotlight-light': ['#f6f6f8', '#ffffff', '#007aff'],
-  'minimal-mono': ['#f8f8f6', '#111111', '#ffffff'],
-  'neo-brutalism': ['#f5f1de', '#ffdd55', '#3155ff'],
-  'fluent-mica': ['#e7eaef', '#ffffff', '#0067c0'],
-  'material-expressive': ['#f7f5ef', '#cfe8e3', '#00796f'],
-  terminal: ['#090d0a', '#13341f', '#74f7a1'],
-  catppuccin: ['#1e1e2e', '#313244', '#74c7ec'],
-  nord: ['#2e3440', '#434c5e', '#88c0d0'],
-  dracula: ['#282a36', '#44475a', '#ff79c6'],
-};
-
 interface DefaultCommandCandidate {
   value: string;
   label: string;
   identifiers: string[];
 }
 
-function getDefaultCommandOptions(quickCommand: QuickCommandEditorConfig) {
+export function getDefaultCommandOptions(
+  quickCommand: QuickCommandEditorConfig,
+) {
   const candidates: DefaultCommandCandidate[] = [];
   const canonicalNames = new Set<string>();
   const addCandidate = (
@@ -89,20 +56,13 @@ function getDefaultCommandOptions(quickCommand: QuickCommandEditorConfig) {
 
   (quickCommand.commands ?? []).forEach((command) => {
     const label =
+      !command.label ||
       command.label.toLowerCase() === command.name.toLowerCase()
         ? command.name
         : `${command.name} - ${command.label}`;
     addCandidate(command.name, label, command.aliases);
   });
   addCandidate('Settings', 'Settings', ['preferences', 'config']);
-
-  if (quickCommand.webSearch?.enabled !== false) {
-    (quickCommand.webSearch?.engines ?? []).forEach((engine) => {
-      const command =
-        engine.command || engine.name.toLowerCase().trim().replace(/\s+/g, '-');
-      addCandidate(command, `${command} - ${engine.name}`, engine.aliases);
-    });
-  }
 
   const currentValue = quickCommand.defaultCommand?.trim() ?? '';
   const matchedCandidate = currentValue
@@ -141,18 +101,11 @@ export function GeneralSettingsSection({
         <h2>General</h2>
       </div>
       <div className="settings-form settings-form--narrow">
-        <div className="settings-field-grid">
-          <TextField
-            label="Title"
-            value={config.title}
-            onChange={(title) => onChange({ ...config, title })}
-          />
-          <TextField
-            label="Description"
-            value={config.description}
-            onChange={(description) => onChange({ ...config, description })}
-          />
-        </div>
+        <TextField
+          label="Description"
+          value={config.description}
+          onChange={(description) => onChange({ ...config, description })}
+        />
         <div className="settings-divider" />
         <div className="settings-field-grid settings-field-grid--icon-settings">
           <IconImportField
@@ -188,113 +141,8 @@ export function GeneralSettingsSection({
             }
           />
         </div>
-      </div>
-    </div>
-  );
-}
-
-export function QuickCommandSettingsSection({
-  config,
-  onChange,
-}: ConfigSectionProps) {
-  const quickCommand = config.quickCommand ?? {};
-  const appSearch = quickCommand.appSearch ?? {};
-  const customThemes = quickCommand.themes ?? {};
-  const selectedTheme = quickCommand.theme ?? DEFAULT_QUICK_COMMAND_THEME;
-  const defaultCommandOptions = getDefaultCommandOptions(quickCommand);
-  const updateQuickCommand = (patch: Partial<typeof quickCommand>) =>
-    onChange({
-      ...config,
-      quickCommand: { ...quickCommand, ...patch },
-    });
-
-  return (
-    <div className="settings-section">
-      <div className="settings-section-heading">
-        <h2>Quick Command</h2>
-      </div>
-      <div className="settings-form settings-form--narrow">
-        <ToggleField
-          checked={quickCommand.enabled}
-          label="Enabled"
-          onChange={(enabled) => updateQuickCommand({ enabled })}
-        />
-        <ToggleField
-          checked={appSearch.enabled}
-          label="Search applications"
-          onChange={(enabled) =>
-            updateQuickCommand({ appSearch: { ...appSearch, enabled } })
-          }
-        />
-        <div className="settings-field-grid">
-          <TextField
-            label="Shortcut"
-            placeholder="CommandOrControl+Space"
-            value={quickCommand.shortcut}
-            onChange={(shortcut) => updateQuickCommand({ shortcut })}
-          />
-          <SelectField
-            label="Default command"
-            options={defaultCommandOptions}
-            value={quickCommand.defaultCommand}
-            onChange={(defaultCommand) =>
-              updateQuickCommand({ defaultCommand })
-            }
-          />
-        </div>
         <div className="settings-divider" />
-        <div className="settings-field-label">Theme</div>
-        <div
-          aria-label="Theme"
-          className="settings-theme-grid"
-          role="radiogroup"
-        >
-          {QUICK_COMMAND_PRESET_THEMES.map((theme) => (
-            <button
-              aria-checked={selectedTheme === theme}
-              className={`settings-theme-option ${
-                selectedTheme === theme ? 'is-selected' : ''
-              }`}
-              key={theme}
-              role="radio"
-              type="button"
-              onClick={() => updateQuickCommand({ theme })}
-            >
-              <span className="settings-theme-swatches">
-                {THEME_SWATCHES[theme].map((color) => (
-                  <span key={color} style={{ backgroundColor: color }} />
-                ))}
-              </span>
-              <span>{THEME_LABELS[theme]}</span>
-            </button>
-          ))}
-          {Object.entries(customThemes).map(([name, customTheme]) => {
-            const preset =
-              customTheme.extends &&
-              QUICK_COMMAND_PRESET_THEMES.includes(customTheme.extends)
-                ? customTheme.extends
-                : DEFAULT_QUICK_COMMAND_THEME;
-            return (
-              <button
-                aria-checked={selectedTheme === name}
-                className={`settings-theme-option ${
-                  selectedTheme === name ? 'is-selected' : ''
-                }`}
-                key={name}
-                role="radio"
-                type="button"
-                onClick={() => updateQuickCommand({ theme: name })}
-              >
-                <span className="settings-theme-swatches">
-                  {THEME_SWATCHES[preset].map((color) => (
-                    <span key={color} style={{ backgroundColor: color }} />
-                  ))}
-                </span>
-                <span>{name}</span>
-              </button>
-            );
-          })}
-        </div>
+        <LocalIconsManagerField />
       </div>
     </div>
   );

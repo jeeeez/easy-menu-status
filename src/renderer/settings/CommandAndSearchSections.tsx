@@ -1,11 +1,10 @@
 import React from 'react';
 import {
   BUILT_IN_ICON_NAMES,
-  BUILT_IN_GOOGLE_WEB_SEARCH_ENGINE_ID,
+  BrowserProfileConfig,
   TideEditorConfig,
   QUICK_COMMAND_ACTIONS,
   QuickCommandEditorEntry,
-  WebSearchEngineEditorConfig,
 } from '../../shared/config';
 import {
   CollectionToolbar,
@@ -23,6 +22,7 @@ import {
   moveArrayItem,
   parseStringList,
 } from './config-utils';
+import { getDefaultCommandOptions } from './SettingsCoreSections';
 
 interface ConfigSectionProps {
   config: TideEditorConfig;
@@ -34,7 +34,6 @@ interface IconConfigSectionProps extends ConfigSectionProps {
 }
 
 const ACTION_LABELS: Record<QuickCommandEditorEntry['action'], string> = {
-  'web-search': 'Web Search',
   'browser-window': 'Browser Window',
   'copy-value': 'Copy Value',
   'execute-command': 'Execute Command',
@@ -44,18 +43,36 @@ const ACTION_LABELS: Record<QuickCommandEditorEntry['action'], string> = {
 };
 
 interface CommandEntryEditorProps {
+  browserProfiles: BrowserProfileConfig[];
   entry: QuickCommandEditorEntry;
   importTargetKey: string;
   onChange: (entry: QuickCommandEditorEntry) => void;
 }
 
 function CommandEntryEditor({
+  browserProfiles,
   entry,
   importTargetKey,
   onChange,
 }: CommandEntryEditorProps) {
   const update = (patch: Partial<QuickCommandEditorEntry>) =>
     onChange({ ...entry, ...patch });
+  const browserProfileOptions = [
+    { label: 'Default (apply Open in Browser rules)', value: '' },
+    ...browserProfiles.map((profile) => ({
+      label: profile.name,
+      value: profile.id,
+    })),
+  ];
+  if (
+    entry.profileId &&
+    !browserProfiles.some((profile) => profile.id === entry.profileId)
+  ) {
+    browserProfileOptions.push({
+      label: `${entry.profileId} (Missing)`,
+      value: entry.profileId,
+    });
+  }
 
   return (
     <div className="settings-form">
@@ -116,9 +133,7 @@ function CommandEntryEditor({
         onChange={(requiresInput) => update({ requiresInput })}
       />
 
-      {['web-search', 'browser-window', 'open-in-browser'].includes(
-        entry.action,
-      ) ? (
+      {['browser-window', 'open-in-browser'].includes(entry.action) ? (
         <TextField
           label="URL"
           placeholder="https://example.com/{{query}}"
@@ -127,16 +142,13 @@ function CommandEntryEditor({
         />
       ) : null}
 
-      {entry.action === 'web-search' ? (
+      {entry.action === 'open-in-browser' ? (
         <SelectField
-          label="Open in"
-          options={[
-            { label: 'External browser', value: 'external' },
-            { label: 'Tide window', value: 'browser-window' },
-          ]}
-          value={entry.openIn ?? 'external'}
-          onChange={(openIn) =>
-            update({ openIn: openIn as 'external' | 'browser-window' })
+          label="Browser profile"
+          options={browserProfileOptions}
+          value={entry.profileId ?? ''}
+          onChange={(profileId) =>
+            update({ profileId: profileId || undefined })
           }
         />
       ) : null}
@@ -172,7 +184,7 @@ function CommandEntryEditor({
         />
       ) : null}
 
-      {['web-search', 'browser-window'].includes(entry.action) ? (
+      {entry.action === 'browser-window' ? (
         <WindowSizeEditor
           size={entry.size}
           onChange={(size) => update({ size })}
@@ -236,10 +248,38 @@ export function CommandsSettingsSection({
     selectCommand(commands.length, true);
   };
 
+  const updateQuickCommand = (patch: Partial<typeof quickCommand>) =>
+    onChange({
+      ...config,
+      quickCommand: { ...quickCommand, ...patch },
+    });
+  const defaultCommandOptions = getDefaultCommandOptions(quickCommand);
+
   return (
     <div className="settings-section settings-section--workspace">
-      <div className="settings-section-heading">
-        <h2>Commands</h2>
+      <div className="settings-section-heading settings-section-heading--controls">
+        <h2>Quick Command</h2>
+        <div className="settings-heading-controls">
+          <ToggleField
+            checked={quickCommand.enabled ?? true}
+            label="Enabled"
+            onChange={(enabled) => updateQuickCommand({ enabled })}
+          />
+        </div>
+      </div>
+      <div className="settings-field-grid settings-quick-command-bar">
+        <TextField
+          label="Shortcut"
+          placeholder="CommandOrControl+Space"
+          value={quickCommand.shortcut}
+          onChange={(shortcut) => updateQuickCommand({ shortcut })}
+        />
+        <SelectField
+          label="Default command"
+          options={defaultCommandOptions}
+          value={quickCommand.defaultCommand}
+          onChange={(defaultCommand) => updateQuickCommand({ defaultCommand })}
+        />
       </div>
       <div className="settings-master-detail">
         <aside className="settings-collection-pane">
@@ -260,7 +300,9 @@ export function CommandsSettingsSection({
                 nextCommand.name || 'command',
                 commands.map((item) => item.name),
               );
-              nextCommand.label = `${nextCommand.label} Copy`;
+              nextCommand.label = nextCommand.label
+                ? `${nextCommand.label} Copy`
+                : '';
               const nextCommands = [...commands];
               nextCommands.splice(selectedIndex + 1, 0, nextCommand);
               updateCommands(nextCommands);
@@ -290,6 +332,7 @@ export function CommandsSettingsSection({
         <div className="settings-detail-pane">
           {selectedCommand ? (
             <CommandEntryEditor
+              browserProfiles={quickCommand.openInBrowser?.profiles ?? []}
               entry={selectedCommand}
               importTargetKey={`command:${iconTargetRevision}:${selectionRevision}:${selectedIndex}`}
               onChange={(entry) =>
@@ -302,240 +345,6 @@ export function CommandsSettingsSection({
             />
           ) : (
             <div className="settings-empty-state">No commands</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface SearchEngineEditorProps {
-  engine: WebSearchEngineEditorConfig;
-  onChange: (engine: WebSearchEngineEditorConfig) => void;
-}
-
-function SearchEngineEditor({ engine, onChange }: SearchEngineEditorProps) {
-  const update = (patch: Partial<WebSearchEngineEditorConfig>) =>
-    onChange({ ...engine, ...patch });
-  return (
-    <div className="settings-form">
-      <div className="settings-field-grid settings-field-grid--three">
-        <TextField
-          label="Name"
-          value={engine.name}
-          onChange={(name) => update({ name })}
-        />
-        <TextField
-          label="Command"
-          value={engine.command}
-          onChange={(command) => update({ command })}
-        />
-        <SelectField
-          label="Open in"
-          options={[
-            { label: 'External browser', value: 'external' },
-            { label: 'Tide window', value: 'browser-window' },
-          ]}
-          value={engine.openIn ?? 'external'}
-          onChange={(openIn) =>
-            update({ openIn: openIn as 'external' | 'browser-window' })
-          }
-        />
-      </div>
-      <TextField
-        label="Aliases"
-        value={formatStringList(engine.aliases)}
-        onChange={(aliases) => update({ aliases: parseStringList(aliases) })}
-      />
-      <TextField
-        label="URL"
-        placeholder="https://example.com/search?q={{query}}"
-        value={engine.url}
-        onChange={(url) => update({ url })}
-      />
-      <WindowSizeEditor
-        size={engine.size}
-        onChange={(size) => update({ size })}
-      />
-    </div>
-  );
-}
-
-export function WebSearchSettingsSection({
-  config,
-  onChange,
-}: ConfigSectionProps) {
-  const quickCommand = config.quickCommand ?? {};
-  const webSearch = quickCommand.webSearch ?? {};
-  const engines = webSearch.engines ?? [];
-  const [selectedIndex, setSelectedIndex] = React.useState(
-    engines.length > 0 ? 0 : -1,
-  );
-
-  React.useEffect(() => {
-    if (engines.length === 0) {
-      setSelectedIndex(-1);
-    } else if (selectedIndex < 0 || selectedIndex >= engines.length) {
-      setSelectedIndex(Math.max(0, engines.length - 1));
-    }
-  }, [engines.length, selectedIndex]);
-
-  const updateWebSearch = (patch: Partial<typeof webSearch>) =>
-    onChange({
-      ...config,
-      quickCommand: {
-        ...quickCommand,
-        webSearch: { ...webSearch, ...patch },
-      },
-    });
-  const selectedEngine = engines[selectedIndex];
-  const selectedEngineIsBuiltIn =
-    selectedEngine?.id === BUILT_IN_GOOGLE_WEB_SEARCH_ENGINE_ID;
-
-  const addEngine = () => {
-    const command = createUniqueName(
-      'search',
-      engines.map((engine) => engine.command ?? ''),
-    );
-    updateWebSearch({
-      engines: [
-        ...engines,
-        {
-          name: 'New Search',
-          command,
-          aliases: [],
-          url: 'https://example.com/search?q={{query}}',
-          openIn: 'external',
-        },
-      ],
-    });
-    setSelectedIndex(engines.length);
-  };
-
-  return (
-    <div className="settings-section settings-section--workspace">
-      <div className="settings-section-heading settings-section-heading--controls">
-        <h2>Web Search</h2>
-        <div className="settings-heading-controls">
-          <ToggleField
-            checked={webSearch.enabled}
-            label="Enabled"
-            onChange={(enabled) => updateWebSearch({ enabled })}
-          />
-          <SelectField
-            label="Default engine"
-            options={[
-              { label: 'Automatic', value: '' },
-              ...engines.map((engine) => ({
-                label: engine.name,
-                value: engine.command || engine.name,
-              })),
-            ]}
-            value={webSearch.defaultEngine}
-            onChange={(defaultEngine) => updateWebSearch({ defaultEngine })}
-          />
-        </div>
-      </div>
-      <div className="settings-master-detail">
-        <aside className="settings-collection-pane">
-          <CollectionToolbar
-            deleteDisabled={selectedEngineIsBuiltIn}
-            deleteLabel={
-              selectedEngineIsBuiltIn
-                ? 'Default Google engine cannot be deleted'
-                : 'Delete'
-            }
-            itemCount={engines.length}
-            selectedIndex={selectedIndex}
-            onAdd={addEngine}
-            onDelete={() => {
-              if (selectedEngineIsBuiltIn) return;
-              updateWebSearch({
-                engines: engines.filter(
-                  (_engine, index) => index !== selectedIndex,
-                ),
-              });
-              setSelectedIndex(Math.min(selectedIndex, engines.length - 2));
-            }}
-            onDuplicate={() => {
-              if (!selectedEngine) return;
-              const nextEngine = cloneConfigValue(selectedEngine);
-              delete nextEngine.id;
-              nextEngine.name = `${nextEngine.name} Copy`;
-              nextEngine.command = createUniqueName(
-                nextEngine.command || 'search',
-                engines.map((engine) => engine.command ?? ''),
-              );
-              const nextEngines = [...engines];
-              nextEngines.splice(selectedIndex + 1, 0, nextEngine);
-              updateWebSearch({ engines: nextEngines });
-              setSelectedIndex(selectedIndex + 1);
-            }}
-            onMove={(direction) => {
-              updateWebSearch({
-                engines: moveArrayItem(engines, selectedIndex, direction),
-              });
-              setSelectedIndex(selectedIndex + direction);
-            }}
-          />
-          <div className="settings-collection-list">
-            {engines.map((engine, index) => (
-              <button
-                className={`settings-collection-item ${
-                  index === selectedIndex ? 'is-selected' : ''
-                }`}
-                key={engine.id || engine.command || engine.name}
-                type="button"
-                onClick={() => setSelectedIndex(index)}
-              >
-                <span>{engine.name || 'Untitled'}</span>
-                <small>{engine.command || 'search'}</small>
-              </button>
-            ))}
-          </div>
-        </aside>
-        <div className="settings-detail-pane">
-          {selectedEngine ? (
-            <SearchEngineEditor
-              engine={selectedEngine}
-              onChange={(engine) => {
-                const previousIdentifiers = [
-                  selectedEngine.command || selectedEngine.name,
-                  ...(selectedEngine.aliases ?? []),
-                ].map((identifier) => identifier.trim().toLowerCase());
-                const nextCommand = engine.command || engine.name;
-                const referencesSelectedEngine = (value?: string) =>
-                  Boolean(
-                    value &&
-                      previousIdentifiers.includes(value.trim().toLowerCase()),
-                  );
-                const nextWebSearch = {
-                  ...webSearch,
-                  defaultEngine: referencesSelectedEngine(
-                    webSearch.defaultEngine,
-                  )
-                    ? nextCommand
-                    : webSearch.defaultEngine,
-                  engines: engines.map((currentEngine, index) =>
-                    index === selectedIndex ? engine : currentEngine,
-                  ),
-                };
-                onChange({
-                  ...config,
-                  quickCommand: {
-                    ...quickCommand,
-                    defaultCommand: referencesSelectedEngine(
-                      quickCommand.defaultCommand,
-                    )
-                      ? nextCommand
-                      : quickCommand.defaultCommand,
-                    webSearch: nextWebSearch,
-                  },
-                });
-              }}
-            />
-          ) : (
-            <div className="settings-empty-state">No search engines</div>
           )}
         </div>
       </div>

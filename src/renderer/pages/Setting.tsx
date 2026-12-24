@@ -3,72 +3,41 @@ import {
   AppWindow,
   Command,
   Compass,
-  Globe2,
-  ListTree,
-  Menu as MenuIcon,
+  LayoutGrid,
   Palette,
   RefreshCw,
   Save,
   Settings2,
 } from 'lucide-react';
 import { TideEditorConfig } from '../../shared/config';
-import {
-  CommandsSettingsSection,
-  WebSearchSettingsSection,
-} from '../settings/CommandAndSearchSections';
+import { ApplicationsSettingsSection } from '../settings/ApplicationsSection';
+import { CommandsSettingsSection } from '../settings/CommandAndSearchSections';
 import {
   GeneralSettingsSection,
   OpenInBrowserSettingsSection,
-  QuickCommandSettingsSection,
 } from '../settings/SettingsCoreSections';
-import {
-  ThemesSettingsSection,
-  TrayMenuSettingsSection,
-} from '../settings/ThemeAndMenuSections';
+import { ThemesSettingsSection } from '../settings/ThemeAndMenuSections';
 import { normalizeEditorConfig } from '../settings/config-utils';
 
 type SettingsSectionId =
   | 'general'
   | 'quick-command'
-  | 'commands'
+  | 'applications'
   | 'open-in-browser'
-  | 'web-search'
-  | 'tray-menu'
   | 'themes';
 
 const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General', icon: AppWindow },
   { id: 'quick-command', label: 'Quick Command', icon: Command },
-  { id: 'commands', label: 'Commands', icon: ListTree },
+  { id: 'applications', label: 'Applications', icon: LayoutGrid },
   { id: 'open-in-browser', label: 'Open in Browser', icon: Compass },
-  { id: 'web-search', label: 'Web Search', icon: Globe2 },
-  { id: 'tray-menu', label: 'Tray Menu', icon: MenuIcon },
-  { id: 'themes', label: 'Custom Themes', icon: Palette },
+  { id: 'themes', label: 'Themes', icon: Palette },
 ] as const;
 
 const PREVIEW_CONFIG: TideEditorConfig = {
   icon: { name: 'cat', width: 24, height: 24 },
   title: 'Tide',
   description: 'Command launcher',
-  menus: [
-    {
-      label: 'Open Tide',
-      action: 'browser-window',
-      url: 'https://example.com',
-      size: 'right',
-    },
-    {
-      label: 'Tools',
-      type: 'submenu',
-      submenu: [
-        {
-          label: 'Copy Email',
-          action: 'copy-value',
-          value: 'name@example.com',
-        },
-      ],
-    },
-  ],
   quickCommand: {
     enabled: true,
     shortcut: 'CommandOrControl+Space',
@@ -106,20 +75,15 @@ const PREVIEW_CONFIG: TideEditorConfig = {
         description: 'Chrome',
         action: 'open-in-browser',
       },
+      {
+        name: 'g',
+        label: 'Google',
+        aliases: ['google', 'web', 'search'],
+        url: 'https://www.google.com/search?q={{query}}',
+        action: 'open-in-browser',
+        requiresInput: true,
+      },
     ],
-    webSearch: {
-      enabled: true,
-      defaultEngine: 'g',
-      engines: [
-        {
-          name: 'Google',
-          command: 'g',
-          aliases: ['google'],
-          url: 'https://www.google.com/search?q={{query}}',
-          openIn: 'external',
-        },
-      ],
-    },
     themes: {},
   },
 };
@@ -223,26 +187,20 @@ export function SettingPage() {
     switch (activeSection) {
       case 'quick-command':
         return (
-          <QuickCommandSettingsSection config={config} onChange={setConfig} />
-        );
-      case 'commands':
-        return (
           <CommandsSettingsSection
             config={config}
             iconTargetRevision={configGeneration}
             onChange={setConfig}
           />
         );
+      case 'applications':
+        return (
+          <ApplicationsSettingsSection config={config} onChange={setConfig} />
+        );
       case 'open-in-browser':
         return (
           <OpenInBrowserSettingsSection config={config} onChange={setConfig} />
         );
-      case 'web-search':
-        return (
-          <WebSearchSettingsSection config={config} onChange={setConfig} />
-        );
-      case 'tray-menu':
-        return <TrayMenuSettingsSection config={config} onChange={setConfig} />;
       case 'themes':
         return <ThemesSettingsSection config={config} onChange={setConfig} />;
       case 'general':

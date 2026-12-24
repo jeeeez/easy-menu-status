@@ -51,6 +51,7 @@ import {
 import { Logger } from './utils/Logger';
 import { TrayController } from './tray';
 import { TrayMenuWindow } from './windows/tray-menu-window';
+import { QuickCommandController } from './quick-command';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -128,6 +129,24 @@ export class SettingsController {
       'settings:reveal-local-icon',
       (event: IpcMainInvokeEvent, fileName: unknown) =>
         this.revealLocalIcon(event, fileName),
+    );
+    ipcMain.handle(
+      'settings:list-applications',
+      async (event: IpcMainInvokeEvent) => {
+        if (!this.isTrustedSettingsSender(event)) {
+          return { ok: false as const, error: 'Settings request denied.' };
+        }
+        try {
+          const applications =
+            await QuickCommandController.instance().listApplications();
+          return { ok: true as const, applications };
+        } catch (error: any) {
+          return {
+            ok: false as const,
+            error: error?.message || 'Applications could not be loaded.',
+          };
+        }
+      },
     );
   }
 

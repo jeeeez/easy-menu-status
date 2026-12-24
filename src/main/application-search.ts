@@ -15,9 +15,13 @@ const MAX_SEARCH_RESULTS = 10;
 // App icons render at 34 CSS pixels, so keep a 2x bitmap for Retina displays.
 const APPLICATION_ICON_PIXEL_SIZE = 68;
 
-interface IndexedApplication {
+export interface IndexedApplication {
   name: string;
   path: string;
+}
+
+export interface ListedApplication extends IndexedApplication {
+  icon?: string;
 }
 
 const ADDITIONAL_APPLICATIONS: IndexedApplication[] = [
@@ -369,6 +373,17 @@ export class ApplicationSearchService {
     return this.getApplications().then((applications) => applications.length);
   }
 
+  async listAll(): Promise<ListedApplication[]> {
+    if (process.platform !== 'darwin') return [];
+    const applications = await this.getApplications();
+    return Promise.all(
+      applications.map(async (application) => ({
+        ...application,
+        icon: await this.getApplicationIcon(application.path),
+      })),
+    );
+  }
+
   private async getApplications() {
     const indexIsFresh =
       this.applications.length > 0 && Date.now() - this.indexedAt < INDEX_TTL;
@@ -432,15 +447,35 @@ export class ApplicationSearchService {
   async search(
     query: string,
     limit: number,
+    blacklist: string[] = [],
   ): Promise<ApplicationSearchResult[]> {
     if (process.platform !== 'darwin' || !query.trim()) return [];
 
     const applications = await this.getApplications();
+    const blockedEntries = blacklist
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .map((entry) => ({
+        normalized: normalizeSearchText(entry),
+        rawLower: entry.toLowerCase(),
+      }));
+    const isBlacklisted = (application: IndexedApplication) => {
+      if (blockedEntries.length === 0) return false;
+      const normalizedName = normalizeSearchText(application.name);
+      const lowerPath = application.path.toLowerCase();
+      return blockedEntries.some(
+        (entry) =>
+          (entry.normalized && normalizedName === entry.normalized) ||
+          lowerPath === entry.rawLower ||
+          lowerPath.endsWith(`/${entry.rawLower}`),
+      );
+    };
     const resultLimit = Math.min(
       MAX_SEARCH_RESULTS,
       Math.max(1, Math.floor(limit)),
     );
     const matches = applications
+      .filter((application) => !isBlacklisted(application))
       .map((application) => {
         const match = getApplicationMatch(application.name, query);
         return {

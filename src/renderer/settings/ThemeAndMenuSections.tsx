@@ -1,17 +1,8 @@
 import React from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import {
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  ListPlus,
-  Plus,
-  Trash2,
-} from 'lucide-react';
-import {
+  QuickCommandCountdownStyle,
   TideEditorConfig,
-  MENU_ITEM_KINDS,
-  MenuItemEditorConfig,
-  MenuItemKind,
 } from '../../shared/config';
 import {
   DEFAULT_QUICK_COMMAND_THEME,
@@ -22,32 +13,44 @@ import {
   QuickCommandThemeToken,
   QuickCommandThemeTokenValue,
 } from '../../shared/quick-command-theme';
-import {
-  CollectionToolbar,
-  IconButton,
-  NumberField,
-  SelectField,
-  TextField,
-  WindowSizeEditor,
-} from './SettingsControls';
-import {
-  MenuPath,
-  cloneConfigValue,
-  createUniqueName,
-  flattenMenuItems,
-  getMenuItemAtPath,
-  insertMenuItemAtPath,
-  menuPathKey,
-  moveMenuItemAtPath,
-  removeMenuItemAtPath,
-  updateMenuCollection,
-  updateMenuItemAtPath,
-} from './config-utils';
+import { CollectionToolbar, IconButton, SelectField } from './SettingsControls';
+import { cloneConfigValue, createUniqueName } from './config-utils';
 
 interface ConfigSectionProps {
   config: TideEditorConfig;
   onChange: (config: TideEditorConfig) => void;
 }
+
+const THEME_LABELS: Record<QuickCommandPresetTheme, string> = {
+  'alfred-classic': 'Alfred Classic',
+  'macos-glass': 'macOS Glass',
+  'spotlight-light': 'Spotlight Light',
+  'minimal-mono': 'Minimal Mono',
+  'neo-brutalism': 'Neo Brutalism',
+  'fluent-mica': 'Fluent Mica',
+  'material-expressive': 'Material Expressive',
+  terminal: 'Terminal',
+  catppuccin: 'Catppuccin',
+  nord: 'Nord',
+  dracula: 'Dracula',
+};
+
+const THEME_SWATCHES: Record<
+  QuickCommandPresetTheme,
+  [string, string, string]
+> = {
+  'alfred-classic': ['#20242c', '#f6f2ea', '#ffb454'],
+  'macos-glass': ['#e2e8f1', '#ffffff', '#0a84ff'],
+  'spotlight-light': ['#f6f6f8', '#ffffff', '#007aff'],
+  'minimal-mono': ['#f8f8f6', '#111111', '#ffffff'],
+  'neo-brutalism': ['#f5f1de', '#ffdd55', '#3155ff'],
+  'fluent-mica': ['#e7eaef', '#ffffff', '#0067c0'],
+  'material-expressive': ['#f7f5ef', '#cfe8e3', '#00796f'],
+  terminal: ['#090d0a', '#13341f', '#74f7a1'],
+  catppuccin: ['#1e1e2e', '#313244', '#74c7ec'],
+  nord: ['#2e3440', '#434c5e', '#88c0d0'],
+  dracula: ['#282a36', '#44475a', '#ff79c6'],
+};
 
 const THEME_TOKENS = Object.keys(
   QUICK_COMMAND_THEME_TOKEN_CSS_VARIABLES,
@@ -175,10 +178,85 @@ export function ThemesSettingsSection({
     [QuickCommandThemeToken, QuickCommandThemeTokenValue]
   >;
 
+  const selectedThemeName = quickCommand.theme ?? DEFAULT_QUICK_COMMAND_THEME;
+  const countdownStyle = quickCommand.countdownStyle ?? 'number';
+
   return (
     <div className="settings-section settings-section--workspace">
-      <div className="settings-section-heading">
-        <h2>Custom Themes</h2>
+      <div className="settings-section-heading settings-section-heading--controls">
+        <h2>Themes</h2>
+        <div className="settings-heading-controls">
+          <SelectField
+            label="Countdown style"
+            options={[
+              { label: 'Number', value: 'number' },
+              { label: 'Background fill', value: 'background-fill' },
+              { label: 'Border marquee (Color)', value: 'border-marquee' },
+              { label: 'Bottom progress bar', value: 'bottom-bar' },
+            ]}
+            value={countdownStyle}
+            onChange={(value) =>
+              onChange({
+                ...config,
+                quickCommand: {
+                  ...quickCommand,
+                  countdownStyle: value as QuickCommandCountdownStyle,
+                },
+              })
+            }
+          />
+        </div>
+      </div>
+      <div
+        aria-label="Theme"
+        className="settings-theme-grid settings-theme-selector"
+        role="radiogroup"
+      >
+        {QUICK_COMMAND_PRESET_THEMES.map((theme) => (
+          <button
+            aria-checked={selectedThemeName === theme}
+            className={`settings-theme-option ${
+              selectedThemeName === theme ? 'is-selected' : ''
+            }`}
+            key={theme}
+            role="radio"
+            type="button"
+            onClick={() => updateThemes(themes, theme)}
+          >
+            <span className="settings-theme-swatches">
+              {THEME_SWATCHES[theme].map((color) => (
+                <span key={color} style={{ backgroundColor: color }} />
+              ))}
+            </span>
+            <span>{THEME_LABELS[theme]}</span>
+          </button>
+        ))}
+        {Object.entries(themes).map(([name, customTheme]) => {
+          const preset =
+            customTheme.extends &&
+            QUICK_COMMAND_PRESET_THEMES.includes(customTheme.extends)
+              ? customTheme.extends
+              : DEFAULT_QUICK_COMMAND_THEME;
+          return (
+            <button
+              aria-checked={selectedThemeName === name}
+              className={`settings-theme-option ${
+                selectedThemeName === name ? 'is-selected' : ''
+              }`}
+              key={name}
+              role="radio"
+              type="button"
+              onClick={() => updateThemes(themes, name)}
+            >
+              <span className="settings-theme-swatches">
+                {THEME_SWATCHES[preset].map((color) => (
+                  <span key={color} style={{ backgroundColor: color }} />
+                ))}
+              </span>
+              <span>{name}</span>
+            </button>
+          );
+        })}
       </div>
       <div className="settings-master-detail">
         <aside className="settings-collection-pane">
@@ -372,303 +450,6 @@ export function ThemesSettingsSection({
             </div>
           ) : (
             <div className="settings-empty-state">No custom themes</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const MENU_KIND_LABELS: Record<MenuItemKind, string> = {
-  'browser-window': 'Browser Window',
-  'copy-value': 'Copy Value',
-  'execute-command': 'Execute Command',
-  'quit-app': 'Quit App',
-  submenu: 'Submenu',
-  separator: 'Separator',
-};
-
-function getMenuItemKind(item: MenuItemEditorConfig): MenuItemKind {
-  if (item.type === 'separator') return 'separator';
-  if (item.type === 'submenu' || Array.isArray(item.submenu)) return 'submenu';
-  return item.action ?? 'browser-window';
-}
-
-interface MenuItemEditorProps {
-  item: MenuItemEditorConfig;
-  onChange: (item: MenuItemEditorConfig) => void;
-}
-
-function MenuItemEditor({ item, onChange }: MenuItemEditorProps) {
-  const kind = getMenuItemKind(item);
-  const update = (patch: Partial<MenuItemEditorConfig>) =>
-    onChange({ ...item, ...patch });
-  const updateKind = (nextKind: MenuItemKind) => {
-    if (nextKind === 'submenu') {
-      onChange({
-        ...item,
-        action: undefined,
-        type: 'submenu',
-        submenu: item.submenu ?? [],
-      });
-    } else if (nextKind === 'separator') {
-      onChange({
-        ...item,
-        action: undefined,
-        type: 'separator',
-        submenu: undefined,
-      });
-    } else {
-      onChange({
-        ...item,
-        action: nextKind,
-        type: undefined,
-        submenu: undefined,
-      });
-    }
-  };
-
-  return (
-    <div className="settings-form">
-      <div className="settings-field-grid">
-        <TextField
-          disabled={kind === 'separator'}
-          label="Label"
-          value={item.label}
-          onChange={(label) => update({ label })}
-        />
-        <SelectField
-          label="Type"
-          options={MENU_ITEM_KINDS.map((itemKind) => ({
-            label: MENU_KIND_LABELS[itemKind],
-            value: itemKind,
-          }))}
-          value={kind}
-          onChange={(itemKind) => updateKind(itemKind as MenuItemKind)}
-        />
-      </div>
-
-      {!['separator', 'submenu'].includes(kind) ? (
-        <NumberField
-          label="Max label length"
-          min={1}
-          value={item.maxLabelLength}
-          onChange={(maxLabelLength) => update({ maxLabelLength })}
-        />
-      ) : null}
-
-      {kind === 'browser-window' ? (
-        <>
-          <TextField
-            label="URL"
-            value={item.url}
-            onChange={(url) => update({ url })}
-          />
-          <WindowSizeEditor
-            size={item.size}
-            onChange={(size) => update({ size })}
-          />
-        </>
-      ) : null}
-
-      {kind === 'copy-value' ? (
-        <>
-          <TextField
-            label="Shell command"
-            value={item.command}
-            onChange={(command) => update({ command })}
-          />
-          <TextField
-            multiline
-            label="Value"
-            value={item.value}
-            onChange={(value) => update({ value })}
-          />
-          <NumberField
-            label="Auto update interval"
-            min={0}
-            value={item.autoUpdateInterval}
-            onChange={(autoUpdateInterval) => update({ autoUpdateInterval })}
-          />
-        </>
-      ) : null}
-
-      {kind === 'execute-command' ? (
-        <TextField
-          multiline
-          label="Command"
-          value={item.command}
-          onChange={(command) => update({ command })}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-export function TrayMenuSettingsSection({
-  config,
-  onChange,
-}: ConfigSectionProps) {
-  const menus = React.useMemo(() => config.menus ?? [], [config.menus]);
-  const flatItems = flattenMenuItems(menus);
-  const [selectedPath, setSelectedPath] = React.useState<MenuPath>(
-    flatItems[0]?.path ?? [],
-  );
-  const selectedItem = getMenuItemAtPath(menus, selectedPath);
-  const selectedKey = menuPathKey(selectedPath);
-  const parentPath = selectedPath.slice(0, -1);
-  const siblingIndex = selectedPath[selectedPath.length - 1] ?? -1;
-  const siblings =
-    parentPath.length === 0
-      ? menus
-      : (getMenuItemAtPath(menus, parentPath)?.submenu ?? []);
-
-  React.useEffect(() => {
-    if (!getMenuItemAtPath(menus, selectedPath)) {
-      setSelectedPath(flattenMenuItems(menus)[0]?.path ?? []);
-    }
-  }, [menus, selectedKey, selectedPath]);
-
-  const updateMenus = (nextMenus: MenuItemEditorConfig[]) =>
-    onChange({ ...config, menus: nextMenus });
-
-  return (
-    <div className="settings-section settings-section--workspace">
-      <div className="settings-section-heading">
-        <h2>Tray Menu</h2>
-      </div>
-      <div className="settings-master-detail">
-        <aside className="settings-collection-pane">
-          <div className="settings-collection-toolbar">
-            <IconButton
-              label="Add menu item"
-              onClick={() => {
-                updateMenus([
-                  ...menus,
-                  {
-                    label: 'New Menu Item',
-                    action: 'browser-window',
-                    url: '',
-                  },
-                ]);
-                setSelectedPath([menus.length]);
-              }}
-            >
-              <Plus size={16} />
-            </IconButton>
-            <IconButton
-              disabled={
-                getMenuItemKind(selectedItem ?? { label: '' }) !== 'submenu'
-              }
-              label="Add submenu item"
-              onClick={() => {
-                if (
-                  !selectedItem ||
-                  getMenuItemKind(selectedItem) !== 'submenu'
-                ) {
-                  return;
-                }
-                const childIndex = selectedItem.submenu?.length ?? 0;
-                updateMenus(
-                  insertMenuItemAtPath(menus, selectedPath, {
-                    label: 'New Menu Item',
-                    action: 'browser-window',
-                    url: '',
-                  }),
-                );
-                setSelectedPath([...selectedPath, childIndex]);
-              }}
-            >
-              <ListPlus size={16} />
-            </IconButton>
-            <span className="settings-toolbar-spacer" />
-            <IconButton
-              disabled={!selectedItem}
-              label="Duplicate"
-              onClick={() => {
-                if (!selectedItem) return;
-                updateMenus(
-                  updateMenuCollection(menus, parentPath, (items) => {
-                    const nextItems = [...items];
-                    nextItems.splice(
-                      siblingIndex + 1,
-                      0,
-                      cloneConfigValue(selectedItem),
-                    );
-                    return nextItems;
-                  }),
-                );
-                setSelectedPath([...parentPath, siblingIndex + 1]);
-              }}
-            >
-              <Copy size={15} />
-            </IconButton>
-            <IconButton
-              disabled={!selectedItem || siblingIndex <= 0}
-              label="Move up"
-              onClick={() => {
-                updateMenus(moveMenuItemAtPath(menus, selectedPath, -1));
-                setSelectedPath([...parentPath, siblingIndex - 1]);
-              }}
-            >
-              <ChevronUp size={16} />
-            </IconButton>
-            <IconButton
-              disabled={!selectedItem || siblingIndex >= siblings.length - 1}
-              label="Move down"
-              onClick={() => {
-                updateMenus(moveMenuItemAtPath(menus, selectedPath, 1));
-                setSelectedPath([...parentPath, siblingIndex + 1]);
-              }}
-            >
-              <ChevronDown size={16} />
-            </IconButton>
-            <IconButton
-              danger
-              disabled={!selectedItem}
-              label="Delete"
-              onClick={() => {
-                updateMenus(removeMenuItemAtPath(menus, selectedPath));
-                setSelectedPath(parentPath);
-              }}
-            >
-              <Trash2 size={15} />
-            </IconButton>
-          </div>
-          <div className="settings-collection-list">
-            {flatItems.map(({ depth, item, path }) => {
-              const pathKey = menuPathKey(path);
-              return (
-                <button
-                  className={`settings-collection-item settings-menu-item ${
-                    pathKey === selectedKey ? 'is-selected' : ''
-                  }`}
-                  key={pathKey}
-                  style={{ paddingLeft: 12 + depth * 18 }}
-                  type="button"
-                  onClick={() => setSelectedPath(path)}
-                >
-                  <span>
-                    {item.label || MENU_KIND_LABELS[getMenuItemKind(item)]}
-                  </span>
-                  <small>{MENU_KIND_LABELS[getMenuItemKind(item)]}</small>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-        <div className="settings-detail-pane">
-          {selectedItem ? (
-            <MenuItemEditor
-              item={selectedItem}
-              onChange={(item) =>
-                updateMenus(
-                  updateMenuItemAtPath(menus, selectedPath, () => item),
-                )
-              }
-            />
-          ) : (
-            <div className="settings-empty-state">No menu items</div>
           )}
         </div>
       </div>

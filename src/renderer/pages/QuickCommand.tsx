@@ -4,7 +4,6 @@ import {
   Copy,
   ExternalLink,
   Power,
-  Search,
   Settings,
   Terminal,
 } from 'lucide-react';
@@ -15,9 +14,9 @@ import {
   isQuickCommandPresetTheme,
 } from '../../shared/quick-command-theme';
 import { isBrowserUrlInput } from '../../shared/browser-routing';
+import { QuickCommandCountdownStyle } from '../../shared/config';
 
 type QuickCommandAction =
-  | 'web-search'
   | 'browser-window'
   | 'copy-value'
   | 'execute-command'
@@ -35,6 +34,7 @@ interface QuickCommandEntry {
   requiresInput?: boolean;
   isLoading?: boolean;
   nextUpdateAt?: number;
+  updateInterval?: number;
 }
 
 interface QuickCommandViewConfig {
@@ -43,6 +43,7 @@ interface QuickCommandViewConfig {
   appSearchEnabled: boolean;
   openInBrowserEnabled: boolean;
   theme: QuickCommandResolvedTheme;
+  countdownStyle: QuickCommandCountdownStyle;
   commands: QuickCommandEntry[];
 }
 
@@ -125,7 +126,6 @@ const MATCH_SCORE = {
 };
 
 const ACTION_LABELS: Record<QuickCommandAction, string> = {
-  'web-search': 'Search',
   'browser-window': 'Open',
   'copy-value': 'Copy',
   'execute-command': 'Run',
@@ -139,6 +139,7 @@ const DEFAULT_CONFIG: QuickCommandViewConfig = {
   defaultCommand: 'g',
   appSearchEnabled: false,
   openInBrowserEnabled: false,
+  countdownStyle: 'number',
   theme: {
     name: defaultPreviewTheme,
     preset: defaultPreviewTheme,
@@ -150,7 +151,7 @@ const DEFAULT_CONFIG: QuickCommandViewConfig = {
       label: 'Google',
       aliases: ['google', 'web', 'search'],
       description: 'Search the web',
-      action: 'web-search',
+      action: 'open-in-browser',
     },
   ],
 };
@@ -356,13 +357,15 @@ function getCommandMatch(
     }
   });
 
-  const labelMatch = getIdentifierMatch(command.label, firstWordLower, {
-    exact: MATCH_SCORE.labelExact,
-    prefix: MATCH_SCORE.labelPrefix,
-    wordPrefix: MATCH_SCORE.labelWordPrefix,
-    contains: MATCH_SCORE.labelContains,
-  });
-  if (labelMatch) candidates.push({ ...labelMatch, field: 'label' });
+  if (command.label) {
+    const labelMatch = getIdentifierMatch(command.label, firstWordLower, {
+      exact: MATCH_SCORE.labelExact,
+      prefix: MATCH_SCORE.labelPrefix,
+      wordPrefix: MATCH_SCORE.labelWordPrefix,
+      contains: MATCH_SCORE.labelContains,
+    });
+    if (labelMatch) candidates.push({ ...labelMatch, field: 'label' });
+  }
 
   return candidates.reduce<CommandMatch | undefined>(
     (bestMatch, candidate) =>
@@ -545,8 +548,6 @@ function HighlightedText({
 
 function CommandActionIcon({ action }: { action: QuickCommandAction }) {
   switch (action) {
-    case 'web-search':
-      return <Search size={21} strokeWidth={1.8} />;
     case 'browser-window':
       return <AppWindow size={21} strokeWidth={1.8} />;
     case 'copy-value':
@@ -791,16 +792,28 @@ export function QuickCommandPage() {
     );
   }, [quickCommandBridge, visibleCommandNamesKey]);
 
+  const countdownStyle = config.countdownStyle ?? 'number';
+
   React.useEffect(() => {
     if (!hasCountdown) {
       return undefined;
     }
     setNow(Date.now());
-    const timer = window.setInterval(() => {
+    if (countdownStyle === 'number') {
+      const timer = window.setInterval(() => {
+        setNow(Date.now());
+      }, 500);
+      return () => window.clearInterval(timer);
+    }
+
+    let frameId = 0;
+    const tick = () => {
       setNow(Date.now());
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [hasCountdown]);
+      frameId = window.requestAnimationFrame(tick);
+    };
+    frameId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [countdownStyle, hasCountdown]);
 
   const selectCommand = React.useCallback(
     (command?: QuickCommandEntry) => {
@@ -953,7 +966,9 @@ export function QuickCommandPage() {
               const isApplication = item.kind === 'application';
               const label = isApplication
                 ? item.application.name
-                : `${item.command.name} / ${item.command.label}`;
+                : [item.command.name, item.command.label]
+                    .filter(Boolean)
+                    .join(' / ');
               const matchedAlias =
                 item.kind === 'command' &&
                 item.match?.field === 'alias' &&
@@ -975,6 +990,41 @@ export function QuickCommandPage() {
                 ? item.application.icon
                 : item.command.icon;
 
+              const hasItemCountdown =
+                !isApplication &&
+                !item.command.isLoading &&
+                typeof item.command.nextUpdateAt === 'number';
+              const remainingMs = hasItemCountdown
+                ? Math.max(0, (item.command.nextUpdateAt ?? 0) - now)
+                : 0;
+              const countdownProgress =
+                hasItemCountdown && item.command.updateInterval
+                  ? Math.min(
+                      1,
+                      Math.max(
+                        0,
+                        1 - remainingMs / item.command.updateInterval,
+                      ),
+                    )
+                  : 0;
+              let countdownClassName = '';
+              if (hasItemCountdown && countdownStyle === 'background-fill') {
+                countdownClassName = ' quick-command-engine--countdown-bg';
+              } else if (
+                hasItemCountdown &&
+                countdownStyle === 'border-marquee'
+              ) {
+                countdownClassName = ' quick-command-engine--countdown-border';
+              } else if (hasItemCountdown && countdownStyle === 'bottom-bar') {
+                countdownClassName = ' quick-command-engine--countdown-bar';
+              }
+              const itemStyle: QuickCommandStyle | undefined = hasItemCountdown
+                ? {
+                    '--quick-command-progress': countdownProgress,
+                    '--quick-command-progress-deg': `${countdownProgress * 360}deg`,
+                  }
+                : undefined;
+
               return (
                 <button
                   type="button"
@@ -985,8 +1035,9 @@ export function QuickCommandPage() {
                     index === selectedIndex
                       ? 'quick-command-engine--active'
                       : ''
-                  }`}
+                  }${countdownClassName}`}
                   key={getListItemKey(item)}
+                  style={itemStyle}
                   onClick={() => selectItem(item)}
                   onMouseEnter={() => setSelectedIndex(index)}
                 >
@@ -1034,15 +1085,19 @@ export function QuickCommandPage() {
                             }
                             text={item.command.name}
                           />
-                          {' / '}
-                          <HighlightedText
-                            ranges={
-                              item.match?.field === 'label'
-                                ? item.match.ranges
-                                : []
-                            }
-                            text={item.command.label}
-                          />
+                          {item.command.label ? (
+                            <>
+                              {' / '}
+                              <HighlightedText
+                                ranges={
+                                  item.match?.field === 'label'
+                                    ? item.match.ranges
+                                    : []
+                                }
+                                text={item.command.label}
+                              />
+                            </>
+                          ) : null}
                         </>
                       )}
                     </span>
@@ -1073,14 +1128,9 @@ export function QuickCommandPage() {
                         role="status"
                       />
                     ) : null}
-                    {!isApplication &&
-                    !item.command.isLoading &&
-                    typeof item.command.nextUpdateAt === 'number' ? (
+                    {hasItemCountdown && countdownStyle === 'number' ? (
                       <span className="quick-command-engine-countdown">
-                        {Math.max(
-                          0,
-                          Math.ceil((item.command.nextUpdateAt - now) / 1000),
-                        )}
+                        {Math.max(0, Math.ceil(remainingMs / 1000))}
                       </span>
                     ) : null}
                     <span>{action}</span>

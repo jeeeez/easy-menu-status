@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Image as ImageIcon,
   ImageOff,
-  ImagePlus,
   LoaderCircle,
   Plus,
   Trash2,
@@ -138,18 +137,22 @@ interface ComboFieldOption {
 interface ComboFieldProps {
   disabled?: boolean;
   label: string;
+  leadingAdornment?: React.ReactNode;
   value?: string;
   options: readonly ComboFieldOption[];
   placeholder?: string;
+  trailingAction?: React.ReactNode;
   onChange: (value: string) => void;
 }
 
 export function ComboField({
   disabled = false,
   label,
+  leadingAdornment,
   value = '',
   options,
   placeholder,
+  trailingAction,
   onChange,
 }: ComboFieldProps) {
   const inputId = React.useId();
@@ -179,13 +182,18 @@ export function ComboField({
     <div className="settings-field">
       <label htmlFor={inputId}>{label}</label>
       <div
-        className={`settings-combobox ${isOpen ? 'is-open' : ''}`}
+        className={`settings-combobox ${isOpen ? 'is-open' : ''} ${
+          leadingAdornment ? 'has-leading' : ''
+        } ${trailingAction ? 'has-trailing-action' : ''}`}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node)) {
             setIsOpen(false);
           }
         }}
       >
+        {leadingAdornment ? (
+          <span className="settings-combobox-leading">{leadingAdornment}</span>
+        ) : null}
         <input
           aria-autocomplete="list"
           aria-controls={listboxId}
@@ -235,22 +243,25 @@ export function ComboField({
             }
           }}
         />
-        <button
-          aria-label={`Show ${label} options`}
-          className="settings-combobox-toggle"
-          disabled={disabled}
-          type="button"
-          onClick={() => {
-            if (isOpen) {
-              setIsOpen(false);
-            } else {
-              openOptions();
-              inputRef.current?.focus();
-            }
-          }}
-        >
-          <ChevronDown size={15} />
-        </button>
+        <div className="settings-combobox-actions">
+          <button
+            aria-label={`Show ${label} options`}
+            className="settings-combobox-toggle"
+            disabled={disabled}
+            type="button"
+            onClick={() => {
+              if (isOpen) {
+                setIsOpen(false);
+              } else {
+                openOptions();
+                inputRef.current?.focus();
+              }
+            }}
+          >
+            <ChevronDown size={15} />
+          </button>
+          {trailingAction}
+        </div>
         {isOpen && !disabled ? (
           <div
             className="settings-combobox-options"
@@ -427,7 +438,6 @@ export function IconImportField({
   targetKey = label,
   value,
 }: IconImportFieldProps) {
-  const managerId = React.useId();
   const operationRef = React.useRef(false);
   const operationSequenceRef = React.useRef(0);
   const localIconListSequenceRef = React.useRef(0);
@@ -436,10 +446,8 @@ export function IconImportField({
   const onChangeRef = React.useRef(onChange);
   const targetKeyRef = React.useRef(targetKey);
   const [isDragging, setIsDragging] = React.useState(false);
-  const [isManagerOpen, setIsManagerOpen] = React.useState(false);
   const [localIcons, setLocalIcons] = React.useState<SettingsLocalIcon[]>([]);
   const [localIconError, setLocalIconError] = React.useState('');
-  const [iconLibraryRevision, setIconLibraryRevision] = React.useState(0);
   const [status, setStatus] = React.useState<IconImportStatus>({
     kind: 'idle',
   });
@@ -468,17 +476,14 @@ export function IconImportField({
     visibleStatus = { kind: 'error', message: localIconError };
   }
   let previewLabel = 'No icon preview';
-  let previewHint = 'Or focus here and press ⌘V';
   let previewTitle = value;
   if (preview.kind === 'ready') {
     previewLabel = `Preview of ${value}`;
   } else if (preview.kind === 'fallback') {
     previewLabel = preview.message;
-    previewHint = 'Image unavailable · default icon will be used';
     previewTitle = preview.message;
   } else if (preview.kind === 'error') {
     previewLabel = preview.message;
-    previewHint = 'Preview unavailable · focus here and press ⌘V';
     previewTitle = preview.message;
   }
   onChangeRef.current = onChange;
@@ -589,7 +594,7 @@ export function IconImportField({
         previewSequenceRef.current += 1;
       }
     };
-  }, [iconLibraryRevision, targetKey, value]);
+  }, [targetKey, value]);
 
   const rememberImportedIcon = (fileName: string) => {
     if (!mountedRef.current) return;
@@ -652,81 +657,6 @@ export function IconImportField({
     } finally {
       if (operationSequenceRef.current === importSequence) {
         operationRef.current = false;
-      }
-    }
-  };
-
-  const deleteLocalIcon = async (fileName: string) => {
-    if (
-      disabled ||
-      operationRef.current ||
-      !localIcons.some((icon) => icon.fileName === fileName)
-    ) {
-      return;
-    }
-
-    operationRef.current = true;
-    operationSequenceRef.current += 1;
-    const deleteSequence = operationSequenceRef.current;
-    const deleteTargetKey = targetKeyRef.current;
-    const isCurrentDelete = () =>
-      mountedRef.current &&
-      operationSequenceRef.current === deleteSequence &&
-      targetKeyRef.current === deleteTargetKey;
-    setStatus({ kind: 'deleting', message: 'Deleting local image…' });
-
-    let result: SettingsLocalIconDeleteResult;
-    try {
-      result = await window.electron.settings.deleteLocalIcon(fileName);
-    } catch {
-      result = {
-        ok: false,
-        error: 'The local icon could not be deleted.',
-      };
-    }
-
-    if (result.ok && mountedRef.current) {
-      setLocalIcons((currentIcons) =>
-        currentIcons.filter((icon) => icon.fileName !== result.fileName),
-      );
-      setIconLibraryRevision((revision) => revision + 1);
-      refreshLocalIcons();
-    }
-    if (!isCurrentDelete()) return;
-
-    if (result.ok) {
-      setStatus({
-        kind: 'success',
-        message: `Deleted ${result.fileName}. Existing references now use a default icon.`,
-      });
-    } else if (result.canceled) {
-      setStatus({ kind: 'idle' });
-    } else {
-      setStatus({ kind: 'error', message: result.error });
-    }
-    operationRef.current = false;
-  };
-
-  const showLocalIconInFinder = async (fileName: string) => {
-    if (disabled || isBusy) return;
-
-    try {
-      const result = await window.electron.settings.revealLocalIcon(fileName);
-      if (!mountedRef.current) return;
-      setStatus(
-        result.ok
-          ? {
-              kind: 'success',
-              message: `Shown ${result.fileName} in Finder.`,
-            }
-          : { kind: 'error', message: result.error },
-      );
-    } catch {
-      if (mountedRef.current) {
-        setStatus({
-          kind: 'error',
-          message: 'The local icon could not be shown in Finder.',
-        });
       }
     }
   };
@@ -812,127 +742,263 @@ export function IconImportField({
   };
 
   return (
-    <div className="settings-icon-import-field">
+    <div
+      className={`settings-icon-import-field ${
+        isDragging ? 'is-dragging' : ''
+      } ${isBusy ? 'is-importing' : ''}`}
+      onDragEnter={(event) => {
+        event.preventDefault();
+        if (!disabled && !isBusy) setIsDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (
+          !event.relatedTarget ||
+          !event.currentTarget.contains(event.relatedTarget as Node)
+        ) {
+          setIsDragging(false);
+        }
+      }}
+      onDragOver={(event) => {
+        if (disabled || isBusy) {
+          event.dataTransfer.dropEffect = 'none';
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setIsDragging(false);
+        if (!disabled && !isBusy) importTransfer(event.dataTransfer);
+      }}
+      onPaste={(event) => {
+        if (disabled || isBusy) return;
+        const handled = importTransfer(event.clipboardData);
+        if (!handled) {
+          runImport('Reading image from clipboard…', () =>
+            window.electron.settings.pasteIcon(),
+          );
+        }
+        event.preventDefault();
+      }}
+    >
       <ComboField
         disabled={disabled || isBusy}
         label={label}
+        leadingAdornment={
+          <span
+            aria-busy={preview.kind === 'loading'}
+            aria-label={previewLabel}
+            className={`settings-icon-input-preview is-${preview.kind}`}
+            role="img"
+            title={previewTitle}
+          >
+            {preview.kind === 'ready' ? (
+              <img alt="" draggable={false} src={preview.dataUrl} />
+            ) : null}
+            {preview.kind === 'loading' ? (
+              <LoaderCircle aria-hidden="true" size={14} />
+            ) : null}
+            {preview.kind === 'error' ? (
+              <ImageOff aria-hidden="true" size={14} />
+            ) : null}
+            {preview.kind === 'fallback' || preview.kind === 'empty' ? (
+              <ImageIcon aria-hidden="true" size={14} />
+            ) : null}
+          </span>
+        }
         options={comboOptions}
         placeholder={placeholder}
+        trailingAction={
+          <button
+            aria-label="Choose icon image"
+            className="settings-combobox-action"
+            disabled={disabled || isBusy}
+            title="Choose icon image"
+            type="button"
+            onClick={() => {
+              runImport('Importing selected image…', () =>
+                window.electron.settings.chooseIcon(),
+              );
+            }}
+          >
+            <FolderOpen aria-hidden="true" size={14} />
+          </button>
+        }
         value={value}
         onChange={onChange}
       />
-      <div
-        aria-busy={isBusy}
-        aria-disabled={disabled || isBusy}
-        aria-label="Import an icon image"
-        className={`settings-icon-dropzone ${
-          isDragging ? 'is-dragging' : ''
-        } ${isBusy ? 'is-importing' : ''}`}
-        role="group"
-        tabIndex={disabled || isBusy ? -1 : 0}
-        onDragEnter={(event) => {
-          event.preventDefault();
-          if (!disabled && !isBusy) setIsDragging(true);
-        }}
-        onDragLeave={(event) => {
-          if (
-            !event.relatedTarget ||
-            !event.currentTarget.contains(event.relatedTarget as Node)
-          ) {
-            setIsDragging(false);
-          }
-        }}
-        onDragOver={(event) => {
-          if (disabled || isBusy) {
-            event.dataTransfer.dropEffect = 'none';
-            return;
-          }
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'copy';
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setIsDragging(false);
-          if (!disabled && !isBusy) importTransfer(event.dataTransfer);
-        }}
-        onPaste={(event) => {
-          if (disabled || isBusy) return;
-          const handled = importTransfer(event.clipboardData);
-          if (!handled) {
-            runImport('Reading image from clipboard…', () =>
-              window.electron.settings.pasteIcon(),
-            );
-          }
-          event.preventDefault();
-        }}
-      >
+      {visibleStatus ? (
         <div
-          aria-busy={preview.kind === 'loading'}
-          aria-label={previewLabel}
-          className={`settings-icon-preview is-${preview.kind}`}
-          role="img"
-          title={previewTitle}
+          className={`settings-icon-import-status is-${visibleStatus.kind}`}
+          role={visibleStatus.kind === 'error' ? 'alert' : 'status'}
         >
-          {preview.kind === 'ready' ? (
-            <img alt="" draggable={false} src={preview.dataUrl} />
-          ) : null}
-          {preview.kind === 'fallback' ? (
-            <ImageIcon aria-hidden="true" size={21} />
-          ) : null}
-          {preview.kind === 'loading' ? (
-            <LoaderCircle aria-hidden="true" size={21} />
-          ) : null}
-          {preview.kind === 'error' ? (
-            <ImageOff aria-hidden="true" size={21} />
-          ) : null}
-          {preview.kind === 'empty' ? (
-            <ImagePlus aria-hidden="true" size={21} />
-          ) : null}
+          {visibleStatus.message}
         </div>
-        <div className="settings-icon-dropzone-copy">
-          <span>Drop an image from Finder or a webpage</span>
-          <small>{previewHint}</small>
-          <div className="settings-icon-import-actions">
-            <button
-              disabled={disabled || isBusy}
-              type="button"
-              onClick={() => {
-                runImport('Importing selected image…', () =>
-                  window.electron.settings.chooseIcon(),
-                );
-              }}
-            >
-              <FolderOpen aria-hidden="true" size={14} />
-              Choose…
-            </button>
-            <button
-              disabled={disabled || isBusy}
-              type="button"
-              onClick={() => {
-                runImport('Reading image from clipboard…', () =>
-                  window.electron.settings.pasteIcon(),
-                );
-              }}
-            >
-              <ClipboardPaste aria-hidden="true" size={14} />
-              Paste Image
-            </button>
-            {localIcons.length > 0 ? (
-              <button
-                aria-controls={managerId}
-                aria-expanded={isManagerOpen}
-                disabled={disabled || isBusy}
-                type="button"
-                onClick={() => setIsManagerOpen((isOpen) => !isOpen)}
-              >
-                <ImageIcon aria-hidden="true" size={14} />
-                Manage Local…
-              </button>
-            ) : null}
-          </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function LocalIconsManagerField() {
+  const managerId = React.useId();
+  const mountedRef = React.useRef(true);
+  const [isManagerOpen, setIsManagerOpen] = React.useState(false);
+  const [localIcons, setLocalIcons] = React.useState<SettingsLocalIcon[]>([]);
+  const [isBusy, setIsBusy] = React.useState(false);
+  const [status, setStatus] = React.useState<IconImportStatus>({
+    kind: 'idle',
+  });
+
+  React.useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
+
+  const refreshLocalIcons = React.useCallback(async () => {
+    const settingsBridge = window.electron?.settings;
+    if (!settingsBridge) return;
+    try {
+      const result = await settingsBridge.listLocalIcons();
+      if (!mountedRef.current) return;
+      if (result.ok) {
+        setLocalIcons(result.icons);
+      } else {
+        setStatus({ kind: 'error', message: result.error });
+      }
+    } catch {
+      if (mountedRef.current) {
+        setStatus({
+          kind: 'error',
+          message: 'Local icons could not be loaded.',
+        });
+      }
+    }
+  }, []);
+
+  React.useEffect(() => {
+    refreshLocalIcons();
+  }, [refreshLocalIcons]);
+
+  const showLocalIconInFinder = async (fileName: string) => {
+    if (isBusy) return;
+    const settingsBridge = window.electron?.settings;
+    if (!settingsBridge) return;
+    try {
+      const result = await settingsBridge.revealLocalIcon(fileName);
+      if (!mountedRef.current) return;
+      if (!result.ok) {
+        setStatus({ kind: 'error', message: result.error });
+      }
+    } catch {
+      if (mountedRef.current) {
+        setStatus({
+          kind: 'error',
+          message: 'The local icon could not be revealed in Finder.',
+        });
+      }
+    }
+  };
+
+  const deleteLocalIcon = async (fileName: string) => {
+    if (isBusy) return;
+    const settingsBridge = window.electron?.settings;
+    if (!settingsBridge) return;
+    setIsBusy(true);
+    setStatus({ kind: 'deleting', message: `Deleting ${fileName}…` });
+    try {
+      const result: SettingsLocalIconDeleteResult =
+        await settingsBridge.deleteLocalIcon(fileName);
+      if (!mountedRef.current) return;
+      if (result.ok && !result.canceled) {
+        setLocalIcons((currentIcons) =>
+          currentIcons.filter((icon) => icon.fileName !== fileName),
+        );
+        setStatus({ kind: 'success', message: `Deleted ${fileName}.` });
+      } else if (result.ok) {
+        setStatus({ kind: 'idle' });
+      } else {
+        setStatus({ kind: 'error', message: result.error });
+      }
+    } catch {
+      if (mountedRef.current) {
+        setStatus({
+          kind: 'error',
+          message: 'The local icon could not be deleted.',
+        });
+      }
+    } finally {
+      if (mountedRef.current) {
+        setIsBusy(false);
+      }
+    }
+  };
+
+  const pasteLocalIcon = async () => {
+    if (isBusy) return;
+    const settingsBridge = window.electron?.settings;
+    if (!settingsBridge) return;
+    setIsBusy(true);
+    setStatus({ kind: 'importing', message: 'Reading image from clipboard…' });
+    try {
+      const result: SettingsIconImportResult = await settingsBridge.pasteIcon();
+      if (!mountedRef.current) return;
+      if (result.ok) {
+        setStatus({ kind: 'success', message: `Imported ${result.fileName}.` });
+        await refreshLocalIcons();
+      } else if (result.canceled) {
+        setStatus({ kind: 'idle' });
+      } else {
+        setStatus({ kind: 'error', message: result.error });
+      }
+    } catch {
+      if (mountedRef.current) {
+        setStatus({
+          kind: 'error',
+          message: 'The image could not be imported from clipboard.',
+        });
+      }
+    } finally {
+      if (mountedRef.current) {
+        setIsBusy(false);
+      }
+    }
+  };
+
+  return (
+    <div className="settings-icon-import-field">
+      <div className="settings-field">
+        <span>Local icons</span>
+        <div className="settings-icon-import-actions">
+          <button disabled={isBusy} type="button" onClick={pasteLocalIcon}>
+            <ClipboardPaste aria-hidden="true" size={14} />
+            Paste Image
+          </button>
+          <button
+            aria-controls={managerId}
+            aria-expanded={isManagerOpen}
+            disabled={isBusy}
+            type="button"
+            onClick={() => {
+              if (!isManagerOpen) {
+                refreshLocalIcons();
+              }
+              setIsManagerOpen((isOpen) => !isOpen);
+            }}
+          >
+            <ImageIcon aria-hidden="true" size={14} />
+            Manage Local…
+          </button>
+          <span className="settings-icon-import-status">
+            {localIcons.length > 0
+              ? `${localIcons.length} imported`
+              : 'No imported icons'}
+          </span>
         </div>
       </div>
-      {isManagerOpen ? (
+      {isManagerOpen && localIcons.length > 0 ? (
         <div
           aria-label="Manage local icon images"
           className="settings-local-icon-manager"
@@ -965,7 +1031,7 @@ export function IconImportField({
                   <button
                     aria-label={`Show ${icon.fileName} in Finder`}
                     className="settings-icon-reveal-button"
-                    disabled={disabled || isBusy}
+                    disabled={isBusy}
                     title="Show in Finder"
                     type="button"
                     onClick={() => showLocalIconInFinder(icon.fileName)}
@@ -974,7 +1040,7 @@ export function IconImportField({
                   </button>
                   <button
                     className="settings-icon-delete-button"
-                    disabled={disabled || isBusy}
+                    disabled={isBusy}
                     type="button"
                     onClick={() => deleteLocalIcon(icon.fileName)}
                   >
@@ -987,12 +1053,12 @@ export function IconImportField({
           </div>
         </div>
       ) : null}
-      {visibleStatus ? (
+      {status.kind !== 'idle' ? (
         <div
-          className={`settings-icon-import-status is-${visibleStatus.kind}`}
-          role={visibleStatus.kind === 'error' ? 'alert' : 'status'}
+          className={`settings-icon-import-status is-${status.kind}`}
+          role={status.kind === 'error' ? 'alert' : 'status'}
         >
-          {visibleStatus.message}
+          {status.message}
         </div>
       ) : null}
     </div>
