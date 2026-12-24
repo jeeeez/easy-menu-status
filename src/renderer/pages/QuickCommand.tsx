@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AppWindow,
+  Calculator,
   Copy,
   ExternalLink,
   Power,
@@ -15,6 +16,10 @@ import {
 } from '../../shared/quick-command-theme';
 import { isBrowserUrlInput } from '../../shared/browser-routing';
 import { QuickCommandCountdownStyle } from '../../shared/config';
+import {
+  MathEvaluationResult,
+  evaluateMathExpression,
+} from '../../shared/math-eval';
 
 type QuickCommandAction =
   | 'browser-window'
@@ -86,6 +91,12 @@ interface RankedCommand {
 }
 
 type QuickCommandListItem =
+  | {
+      kind: 'calculator';
+      evaluation: MathEvaluationResult;
+      index: number;
+      score: number;
+    }
   | {
       kind: 'command';
       command: QuickCommandEntry;
@@ -411,6 +422,9 @@ function rankCommands(
 }
 
 function getListItemKey(item: QuickCommandListItem) {
+  if (item.kind === 'calculator') {
+    return `calculator:${item.evaluation.expression}`;
+  }
   return item.kind === 'command'
     ? `command:${item.command.name}`
     : `application:${item.application.path}`;
@@ -754,9 +768,24 @@ export function QuickCommandPage() {
     index,
     score: 0,
   }));
-  const visibleItems = (
+  const mathEvaluation = React.useMemo(
+    () => (isComposing ? null : evaluateMathExpression(input)),
+    [input, isComposing],
+  );
+  const baseVisibleItems = (
     applicationQuery && matchingItems.length > 0 ? matchingItems : defaultItems
-  ).slice(0, MAX_VISIBLE_RESULTS);
+  ).slice(0, mathEvaluation ? MAX_VISIBLE_RESULTS - 1 : MAX_VISIBLE_RESULTS);
+  const visibleItems: QuickCommandListItem[] = mathEvaluation
+    ? [
+        {
+          kind: 'calculator',
+          evaluation: mathEvaluation,
+          index: -1,
+          score: Number.MAX_SAFE_INTEGER,
+        },
+        ...baseVisibleItems,
+      ]
+    : baseVisibleItems;
   const selectedItem = visibleItems[selectedIndex] ?? visibleItems[0];
   const resultListKey = visibleItems.map(getListItemKey).join('\n');
   const visibleCommandNamesKey = visibleItems
@@ -880,15 +909,34 @@ export function QuickCommandPage() {
     [focusInput, quickCommandBridge],
   );
 
+  const copyCalculatorResult = React.useCallback(
+    async (value: string) => {
+      if (!quickCommandBridge?.copyText) {
+        setError('Copy is only available inside Tide');
+        return;
+      }
+      const result = await quickCommandBridge.copyText(value);
+      if (!result.ok) {
+        setError(result.error);
+        focusInput();
+      }
+    },
+    [focusInput, quickCommandBridge],
+  );
+
   const selectItem = React.useCallback(
     (item?: QuickCommandListItem) => {
+      if (item?.kind === 'calculator') {
+        copyCalculatorResult(item.evaluation.result);
+        return;
+      }
       if (item?.kind === 'application') {
         openApplication(item.application);
         return;
       }
       selectCommand(item?.command);
     },
-    [openApplication, selectCommand],
+    [copyCalculatorResult, openApplication, selectCommand],
   );
 
   return (
@@ -963,12 +1011,18 @@ export function QuickCommandPage() {
         <div className="quick-command-footer">
           <div className="quick-command-engines">
             {visibleItems.map((item, index) => {
+              const isCalculator = item.kind === 'calculator';
               const isApplication = item.kind === 'application';
-              const label = isApplication
-                ? item.application.name
-                : [item.command.name, item.command.label]
-                    .filter(Boolean)
-                    .join(' / ');
+              let label = '';
+              if (item.kind === 'calculator') {
+                label = item.evaluation.result;
+              } else if (item.kind === 'application') {
+                label = item.application.name;
+              } else {
+                label = [item.command.name, item.command.label]
+                  .filter(Boolean)
+                  .join(' / ');
+              }
               const matchedAlias =
                 item.kind === 'command' &&
                 item.match?.field === 'alias' &&
@@ -976,29 +1030,42 @@ export function QuickCommandPage() {
                   ? item.command.aliases[item.match.aliasIndex]
                   : undefined;
               let description: string | undefined;
-              if (isApplication) {
+              if (item.kind === 'calculator') {
+                description = `${item.evaluation.expression} =`;
+              } else if (item.kind === 'application') {
                 description = item.application.path;
               } else if (matchedAlias) {
                 description = `Matched alias: ${matchedAlias}`;
               } else {
                 description = item.command.description;
               }
-              const action = isApplication
-                ? 'Open'
-                : ACTION_LABELS[item.command.action];
-              const icon = isApplication
-                ? item.application.icon
-                : item.command.icon;
+              let action = '';
+              if (item.kind === 'calculator') {
+                action = 'Copy';
+              } else if (item.kind === 'application') {
+                action = 'Open';
+              } else {
+                action = ACTION_LABELS[item.command.action];
+              }
+              let icon: string | undefined;
+              if (item.kind === 'application') {
+                icon = item.application.icon;
+              } else if (item.kind === 'command') {
+                icon = item.command.icon;
+              }
 
               const hasItemCountdown =
-                !isApplication &&
+                item.kind === 'command' &&
                 !item.command.isLoading &&
                 typeof item.command.nextUpdateAt === 'number';
-              const remainingMs = hasItemCountdown
-                ? Math.max(0, (item.command.nextUpdateAt ?? 0) - now)
-                : 0;
+              const remainingMs =
+                hasItemCountdown && item.kind === 'command'
+                  ? Math.max(0, (item.command.nextUpdateAt ?? 0) - now)
+                  : 0;
               const countdownProgress =
-                hasItemCountdown && item.command.updateInterval
+                hasItemCountdown &&
+                item.kind === 'command' &&
+                item.command.updateInterval
                   ? Math.min(
                       1,
                       Math.max(
@@ -1025,13 +1092,60 @@ export function QuickCommandPage() {
                   }
                 : undefined;
 
+              let fallbackIcon: React.ReactNode = null;
+              if (item.kind === 'calculator') {
+                fallbackIcon = <Calculator size={21} strokeWidth={1.8} />;
+              } else if (item.kind === 'application') {
+                fallbackIcon = <span>{item.application.name.slice(0, 1)}</span>;
+              } else {
+                fallbackIcon = (
+                  <CommandActionIcon action={item.command.action} />
+                );
+              }
+
+              let labelNode: React.ReactNode = null;
+              if (item.kind === 'calculator') {
+                labelNode = item.evaluation.result;
+              } else if (item.kind === 'application') {
+                labelNode = (
+                  <HighlightedText
+                    ranges={item.application.matchRanges ?? []}
+                    text={item.application.name}
+                  />
+                );
+              } else {
+                labelNode = (
+                  <>
+                    <HighlightedText
+                      ranges={
+                        item.match?.field === 'name' ? item.match.ranges : []
+                      }
+                      text={item.command.name}
+                    />
+                    {item.command.label ? (
+                      <>
+                        {' / '}
+                        <HighlightedText
+                          ranges={
+                            item.match?.field === 'label'
+                              ? item.match.ranges
+                              : []
+                          }
+                          text={item.command.label}
+                        />
+                      </>
+                    ) : null}
+                  </>
+                );
+              }
+
               return (
                 <button
                   type="button"
                   aria-pressed={index === selectedIndex}
                   className={`quick-command-engine ${
                     isApplication ? 'quick-command-engine--application ' : ''
-                  }${
+                  }${isCalculator ? 'quick-command-engine--calculator ' : ''}${
                     index === selectedIndex
                       ? 'quick-command-engine--active'
                       : ''
@@ -1061,45 +1175,12 @@ export function QuickCommandPage() {
                       />
                     ) : null}
                     <span className="quick-command-engine-icon-fallback">
-                      {isApplication ? (
-                        <span>{item.application.name.slice(0, 1)}</span>
-                      ) : (
-                        <CommandActionIcon action={item.command.action} />
-                      )}
+                      {fallbackIcon}
                     </span>
                   </span>
                   <span className="quick-command-engine-content">
                     <span className="quick-command-engine-label" title={label}>
-                      {item.kind === 'application' ? (
-                        <HighlightedText
-                          ranges={item.application.matchRanges ?? []}
-                          text={item.application.name}
-                        />
-                      ) : (
-                        <>
-                          <HighlightedText
-                            ranges={
-                              item.match?.field === 'name'
-                                ? item.match.ranges
-                                : []
-                            }
-                            text={item.command.name}
-                          />
-                          {item.command.label ? (
-                            <>
-                              {' / '}
-                              <HighlightedText
-                                ranges={
-                                  item.match?.field === 'label'
-                                    ? item.match.ranges
-                                    : []
-                                }
-                                text={item.command.label}
-                              />
-                            </>
-                          ) : null}
-                        </>
-                      )}
+                      {labelNode}
                     </span>
                     {description ? (
                       <small
@@ -1121,7 +1202,7 @@ export function QuickCommandPage() {
                     ) : null}
                   </span>
                   <span className="quick-command-engine-action">
-                    {!isApplication && item.command.isLoading ? (
+                    {item.kind === 'command' && item.command.isLoading ? (
                       <span
                         className="quick-command-engine-spinner"
                         aria-label="Loading"

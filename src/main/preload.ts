@@ -31,6 +31,7 @@ export type InvokeChannels =
   | 'quick-command:execute'
   | 'quick-command:search-applications'
   | 'quick-command:open-application'
+  | 'quick-command:copy-text'
   | 'settings:get-config'
   | 'settings:save-config'
   | 'settings:import-icon'
@@ -90,6 +91,12 @@ const electronHandler = {
       return ipcRenderer.invoke(
         'quick-command:open-application',
         applicationPath,
+      ) as Promise<QuickCommandResult>;
+    },
+    copyText(text: string) {
+      return ipcRenderer.invoke(
+        'quick-command:copy-text',
+        text,
       ) as Promise<QuickCommandResult>;
     },
     setVisibleCommands(names: string[]) {

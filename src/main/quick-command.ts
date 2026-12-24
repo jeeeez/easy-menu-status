@@ -252,6 +252,15 @@ export class QuickCommandController {
       (_event, applicationPath: unknown) =>
         this.openApplication(applicationPath),
     );
+    ipcMain.handle('quick-command:copy-text', (_event, text: unknown) => {
+      if (typeof text !== 'string' || !text) {
+        return { ok: false as const, error: 'Nothing to copy' };
+      }
+      Logger.info(`Quick command copy text: ${text}`);
+      pbcopy(text);
+      this.hide();
+      return { ok: true as const };
+    });
     ipcMain.on('quick-command:hide', () => this.hide());
     ipcMain.on(
       'quick-command:set-visible-commands',
