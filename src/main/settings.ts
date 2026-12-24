@@ -177,7 +177,7 @@ export class SettingsController {
           customTheme: QuickCommandCustomTheme;
         },
       ) => {
-        const snapshotResult = this.getConfig();
+        const snapshotResult = this.loadConfig();
         if (!snapshotResult.ok) {
           return snapshotResult;
         }

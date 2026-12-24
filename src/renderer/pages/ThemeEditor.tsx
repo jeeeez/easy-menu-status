@@ -18,6 +18,7 @@ import {
   normalizeQuickCommandTheme,
 } from '../../shared/quick-command-theme';
 import { QuickCommandCountdownStyle } from '../../shared/config';
+import { watchAppTheme } from '../app-theme';
 
 type EditorGroupId = 'surfaces' | 'active' | 'shape' | 'typography';
 type HighlightZone = 'panel' | 'input' | 'item' | 'active' | null;
@@ -434,6 +435,8 @@ export function ThemeEditorPage() {
       .catch(() => setError('Failed to load theme data.'));
     return settingsBridge.onThemeEditorInit?.(applyPayload);
   }, [applyPayload, settingsBridge]);
+
+  React.useEffect(watchAppTheme, []);
 
   const setTokenValue = (
     token: QuickCommandThemeToken,

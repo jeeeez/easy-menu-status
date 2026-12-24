@@ -62,6 +62,7 @@ export interface QuickCommandEditorEntry {
   value?: string;
   requiresInput?: boolean;
   autoUpdateInterval?: number;
+  countdownStyle?: QuickCommandCountdownStyle;
   [key: string]: unknown;
 }
 
@@ -109,6 +110,12 @@ export const QUICK_COMMAND_COUNTDOWN_STYLES = [
 
 export type QuickCommandCountdownStyle =
   (typeof QUICK_COMMAND_COUNTDOWN_STYLES)[number];
+
+export function isQuickCommandCountdownStyle(
+  value: unknown,
+): value is QuickCommandCountdownStyle {
+  return QUICK_COMMAND_COUNTDOWN_STYLES.some((style) => style === value);
+}
 
 export interface QuickCommandEditorConfig {
   enabled?: boolean;

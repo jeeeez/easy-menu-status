@@ -13,7 +13,7 @@ import {
   normalizeQuickCommandTheme,
 } from '../../shared/quick-command-theme';
 import { SelectField } from './SettingsControls';
-import { createUniqueName } from './config-utils';
+import { COUNTDOWN_STYLE_OPTIONS, createUniqueName } from './config-utils';
 
 interface ConfigSectionProps {
   config: TideEditorConfig;
@@ -22,6 +22,9 @@ interface ConfigSectionProps {
 
 const THEME_LABELS: Record<QuickCommandPresetTheme, string> = {
   'alfred-classic': 'Alfred Classic',
+  ulm: 'Ulm',
+  celadon: 'Celadon',
+  urushi: 'Urushi',
 };
 
 const THEME_SWATCHES: Record<
@@ -29,6 +32,9 @@ const THEME_SWATCHES: Record<
   [string, string, string]
 > = {
   'alfred-classic': ['#20242c', '#f6f2ea', '#ffb454'],
+  ulm: ['#e9e6dd', '#2c2b28', '#f05a1a'],
+  celadon: ['#b7d0c9', '#f8fbf8', '#8a4527'],
+  urushi: ['#140d0b', '#a42a1b', '#d9b26a'],
 };
 
 type PreviewStyle = React.CSSProperties & {
@@ -195,12 +201,7 @@ export function ThemesSettingsSection({
         <div className="settings-heading-controls">
           <SelectField
             label="Countdown style"
-            options={[
-              { label: 'Number', value: 'number' },
-              { label: 'Background fill', value: 'background-fill' },
-              { label: 'Border marquee (Color)', value: 'border-marquee' },
-              { label: 'Bottom progress bar', value: 'bottom-bar' },
-            ]}
+            options={COUNTDOWN_STYLE_OPTIONS}
             value={countdownStyle}
             onChange={(value) =>
               updateQuickCommand({

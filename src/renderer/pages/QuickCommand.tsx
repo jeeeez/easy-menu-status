@@ -40,6 +40,7 @@ interface QuickCommandEntry {
   isLoading?: boolean;
   nextUpdateAt?: number;
   updateInterval?: number;
+  countdownStyle?: QuickCommandCountdownStyle;
 }
 
 interface QuickCommandViewConfig {
@@ -795,11 +796,17 @@ export function QuickCommandPage() {
     )
     .map((item) => item.command.name)
     .join('\n');
-  const hasCountdown = visibleItems.some(
-    (item) =>
-      item.kind === 'command' &&
-      !item.command.isLoading &&
-      typeof item.command.nextUpdateAt === 'number',
+  const defaultCountdownStyle = config.countdownStyle ?? 'number';
+  const visibleCountdownStyles = visibleItems.flatMap((item) =>
+    item.kind === 'command' &&
+    !item.command.isLoading &&
+    typeof item.command.nextUpdateAt === 'number'
+      ? [item.command.countdownStyle ?? defaultCountdownStyle]
+      : [],
+  );
+  const hasCountdown = visibleCountdownStyles.length > 0;
+  const hasAnimatedCountdown = visibleCountdownStyles.some(
+    (style) => style !== 'number',
   );
   const quickCommandStyle = React.useMemo<QuickCommandStyle>(
     () => ({
@@ -821,14 +828,12 @@ export function QuickCommandPage() {
     );
   }, [quickCommandBridge, visibleCommandNamesKey]);
 
-  const countdownStyle = config.countdownStyle ?? 'number';
-
   React.useEffect(() => {
     if (!hasCountdown) {
       return undefined;
     }
     setNow(Date.now());
-    if (countdownStyle === 'number') {
+    if (!hasAnimatedCountdown) {
       const timer = window.setInterval(() => {
         setNow(Date.now());
       }, 500);
@@ -842,7 +847,7 @@ export function QuickCommandPage() {
     };
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [countdownStyle, hasCountdown]);
+  }, [hasAnimatedCountdown, hasCountdown]);
 
   const selectCommand = React.useCallback(
     (command?: QuickCommandEntry) => {
@@ -1058,6 +1063,9 @@ export function QuickCommandPage() {
                 item.kind === 'command' &&
                 !item.command.isLoading &&
                 typeof item.command.nextUpdateAt === 'number';
+              const countdownStyle =
+                (item.kind === 'command' && item.command.countdownStyle) ||
+                defaultCountdownStyle;
               const remainingMs =
                 hasItemCountdown && item.kind === 'command'
                   ? Math.max(0, (item.command.nextUpdateAt ?? 0) - now)

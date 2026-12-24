@@ -17,6 +17,7 @@ import {
   OpenInBrowserSettingsSection,
 } from '../settings/SettingsCoreSections';
 import { ThemesSettingsSection } from '../settings/ThemeAndMenuSections';
+import { applyAppTheme } from '../app-theme';
 import { normalizeEditorConfig } from '../settings/config-utils';
 
 type SettingsSectionId =
@@ -136,6 +137,13 @@ export function SettingPage() {
       loadConfig();
     });
   }, [loadConfig, settingsBridge]);
+
+  const selectedTheme = config?.quickCommand?.theme;
+  const customThemes = config?.quickCommand?.themes;
+  React.useEffect(() => {
+    if (config) applyAppTheme(selectedTheme, customThemes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config === null, selectedTheme, customThemes]);
 
   const isDirty =
     config !== null &&

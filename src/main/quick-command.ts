@@ -5,6 +5,7 @@ import {
   BrowserWindowConstructorOptions,
   globalShortcut,
   ipcMain,
+  nativeTheme,
   powerMonitor,
   screen,
 } from 'electron';
@@ -19,6 +20,7 @@ import {
   QuickCommandResolvedTheme,
   normalizeQuickCommandTheme,
 } from '../shared/quick-command-theme';
+import { getAppTheme } from '../shared/app-theme';
 import {
   BrowserProfileConfig,
   DomainProfileConfig,
@@ -29,8 +31,8 @@ import { ApplicationSearchService } from './application-search';
 import { openUrlInBrowser } from './open-in-browser';
 import {
   BUILT_IN_GOOGLE_WEB_SEARCH_ENGINE,
-  QUICK_COMMAND_COUNTDOWN_STYLES,
   QuickCommandCountdownStyle,
+  isQuickCommandCountdownStyle,
 } from '../shared/config';
 import { loadConfiguredIcon } from './configured-icon';
 import { restrictWindowNavigation } from './helpers/window';
@@ -76,6 +78,7 @@ export interface QuickCommandConfiguredCommand {
   value?: string;
   requiresInput?: boolean;
   autoUpdateInterval?: number;
+  countdownStyle?: QuickCommandCountdownStyle;
 }
 
 export interface QuickCommandConfig {
@@ -119,6 +122,7 @@ interface NormalizedQuickCommandCommand {
   value?: string;
   requiresInput?: boolean;
   autoUpdateInterval?: number;
+  countdownStyle?: QuickCommandCountdownStyle;
 }
 
 interface NormalizedOpenInBrowserConfig extends OpenInBrowserConfig {
@@ -157,6 +161,7 @@ export interface QuickCommandViewConfig {
     isLoading?: boolean;
     nextUpdateAt?: number;
     updateInterval?: number;
+    countdownStyle?: QuickCommandCountdownStyle;
   }>;
 }
 
@@ -355,6 +360,9 @@ export class QuickCommandController {
     this.commandValueRefreshInFlight.clear();
     this.commandIconCache = commandIconCache;
     this.config = normalizedConfig;
+    nativeTheme.themeSource = getAppTheme(normalizedConfig.theme).isDark
+      ? 'dark'
+      : 'light';
     this.iconRefreshRevision += 1;
     this.clearShortcutRecovery();
     this.updateShortcut();
@@ -435,11 +443,9 @@ export class QuickCommandController {
     ]);
     const firstCommand = commands[0];
 
-    const countdownStyle =
-      config.countdownStyle &&
-      QUICK_COMMAND_COUNTDOWN_STYLES.includes(config.countdownStyle)
-        ? config.countdownStyle
-        : 'number';
+    const countdownStyle = isQuickCommandCountdownStyle(config.countdownStyle)
+      ? config.countdownStyle
+      : 'number';
 
     return {
       enabled: config.enabled ?? true,
@@ -571,6 +577,9 @@ export class QuickCommandController {
       openIn: command.openIn ?? 'external',
       profileId: command.profileId?.trim() || undefined,
       description: command.description,
+      countdownStyle: isQuickCommandCountdownStyle(command.countdownStyle)
+        ? command.countdownStyle
+        : undefined,
     };
 
     if (
@@ -660,6 +669,7 @@ export class QuickCommandController {
           isLoading,
           nextUpdateAt,
           updateInterval: updateInterval > 0 ? updateInterval : undefined,
+          countdownStyle: command.countdownStyle,
         };
       }),
     };

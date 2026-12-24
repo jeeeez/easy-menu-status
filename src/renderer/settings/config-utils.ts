@@ -1,9 +1,20 @@
 import {
+  QuickCommandCountdownStyle,
   QuickCommandEditorEntry,
   TideEditorConfig,
   WebSearchEditorConfig,
 } from '../../shared/config';
 import { DEFAULT_QUICK_COMMAND_THEME } from '../../shared/quick-command-theme';
+
+export const COUNTDOWN_STYLE_OPTIONS: Array<{
+  label: string;
+  value: QuickCommandCountdownStyle;
+}> = [
+  { label: 'Number', value: 'number' },
+  { label: 'Background fill', value: 'background-fill' },
+  { label: 'Border marquee (Color)', value: 'border-marquee' },
+  { label: 'Bottom progress bar', value: 'bottom-bar' },
+];
 
 export function cloneConfigValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

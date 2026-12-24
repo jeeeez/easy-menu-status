@@ -1,4 +1,9 @@
-export const QUICK_COMMAND_PRESET_THEMES = ['alfred-classic'] as const;
+export const QUICK_COMMAND_PRESET_THEMES = [
+  'alfred-classic',
+  'ulm',
+  'celadon',
+  'urushi',
+] as const;
 
 export type QuickCommandPresetTheme =
   (typeof QUICK_COMMAND_PRESET_THEMES)[number];

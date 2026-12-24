@@ -4,6 +4,7 @@ import {
   BrowserProfileConfig,
   TideEditorConfig,
   QUICK_COMMAND_ACTIONS,
+  QuickCommandCountdownStyle,
   QuickCommandEditorEntry,
 } from '../../shared/config';
 import {
@@ -16,6 +17,7 @@ import {
   WindowSizeEditor,
 } from './SettingsControls';
 import {
+  COUNTDOWN_STYLE_OPTIONS,
   cloneConfigValue,
   createUniqueName,
   formatStringList,
@@ -166,12 +168,28 @@ function CommandEntryEditor({
             value={entry.value}
             onChange={(value) => update({ value })}
           />
-          <NumberField
-            label="Auto update interval"
-            min={0}
-            value={entry.autoUpdateInterval}
-            onChange={(autoUpdateInterval) => update({ autoUpdateInterval })}
-          />
+          <div className="settings-field-grid">
+            <NumberField
+              label="Auto update interval"
+              min={0}
+              value={entry.autoUpdateInterval}
+              onChange={(autoUpdateInterval) => update({ autoUpdateInterval })}
+            />
+            <SelectField
+              label="Countdown style"
+              options={[
+                { label: 'Auto', value: '' },
+                ...COUNTDOWN_STYLE_OPTIONS,
+              ]}
+              value={entry.countdownStyle ?? ''}
+              onChange={(value) =>
+                update({
+                  countdownStyle:
+                    (value as QuickCommandCountdownStyle) || undefined,
+                })
+              }
+            />
+          </div>
         </>
       ) : null}
 

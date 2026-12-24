@@ -194,16 +194,15 @@ App results.
 Set `quickCommand.theme` to any built-in theme:
 
 - `alfred-classic`: charcoal surfaces, warm input, and orange accents.
-- `macos-glass`: translucent light glass with macOS blue accents.
-- `spotlight-light`: opaque, bright Spotlight-style presentation.
-- `minimal-mono`: high-contrast monochrome with restrained geometry.
-- `neo-brutalism`: bold outlines, hard shadows, and vivid color blocks.
-- `fluent-mica`: soft Mica-like layers and Fluent blue accents.
-- `material-expressive`: warm surfaces, teal accents, and stronger motion.
-- `terminal`: compact monospace styling with green terminal highlights.
-- `catppuccin`: Catppuccin Mocha-inspired pastel dark palette.
-- `nord`: cool, low-saturation Nord palette.
-- `dracula`: dark Dracula-inspired palette with pink and cyan accents.
+- `ulm`: light industrial housing, tactile dark keys, and an orange indicator.
+- `celadon`: soft blue-green glaze, porcelain-white selection, and rounded shapes.
+- `urushi`: black lacquer, vermilion selection, gold details, and serif type.
+
+The theme applies to the whole app: the Quick Command panel, Settings, and the
+Theme Editor. In custom themes, solid hex values for `color.panel`,
+`color.text`, `color.accent`, `color.itemActive`, and `color.itemActiveText`,
+plus `typography.fontFamily`, also carry over to app windows. Text colors that
+would be unreadable there are replaced automatically.
 
 Unknown theme names fall back to `alfred-classic`. To create a custom theme,
 add it to `quickCommand.themes`, inherit from a built-in preset, then select its
@@ -215,7 +214,7 @@ name:
     "theme": "work",
     "themes": {
       "work": {
-        "extends": "nord",
+        "extends": "alfred-classic",
         "tokens": {
           "color.panel": "rgba(35, 40, 49, 0.96)",
           "color.input": "#303846",
@@ -264,8 +263,8 @@ Each omitted active-hover color falls back to the corresponding active color.
 Keyboard focus alone keeps the active row colors.
 
 During development, built-in themes can be previewed without invoking an
-action at `http://localhost:1212/?page=quick-command&theme=nord`. Replace
-`nord` with any built-in theme ID.
+action at `http://localhost:1212/?page=quick-command&theme=celadon`. Replace
+`celadon` with any built-in theme ID.
 
 Supported command actions:
 
@@ -288,7 +287,10 @@ for the unencoded input. For `copy-value`, `{{CommandValue}}` is the output of
 `command`; it can be used in `label` and `value`. When `label` contains
 `{{CommandValue}}`, the displayed value refreshes every 10 seconds by default;
 set `autoUpdateInterval` in milliseconds to customize it, or `0` to disable
-periodic display refresh. Set `openIn` to `browser-window` on a `web-search`
+periodic display refresh. Set `countdownStyle` on a command to `number`,
+`background-fill`, `border-marquee`, or `bottom-bar` to override the global
+`quickCommand.countdownStyle` for that command. Leave it unset (`Auto`
+in Settings) to follow the global style. Set `openIn` to `browser-window` on a `web-search`
 command to open results inside Tide instead of the default browser.
 
 For `open-in-browser`, each entry in `openInBrowser.profiles` defines an
