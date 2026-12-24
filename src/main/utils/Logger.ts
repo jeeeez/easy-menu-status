@@ -1,37 +1,68 @@
 import path from 'node:path';
-import { appendFile, writeFile, existsSync } from 'node:fs';
+import {
+  appendFile,
+  mkdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
+import { app } from 'electron';
 
 const isDev = process.env.NODE_ENV === 'development';
+const MAX_LOG_BYTES = 2 * 1024 * 1024;
 
-const resourcesPath = isDev ? (process.env.PWD ?? '') : process.resourcesPath;
+function resolveLogsDir() {
+  if (isDev) {
+    return process.env.PWD ?? process.cwd();
+  }
+  try {
+    return app.getPath('logs');
+  } catch {
+    return process.resourcesPath;
+  }
+}
 
-const noop = () => null;
+let cachedLogsDir: string | null = null;
+function getLogFilePath(level: 'info' | 'warn' | 'error') {
+  if (!cachedLogsDir) {
+    cachedLogsDir = resolveLogsDir();
+    try {
+      mkdirSync(cachedLogsDir, { recursive: true });
+    } catch {
+      // Best-effort directory creation.
+    }
+  }
+  return path.resolve(cachedLogsDir, `${level}.log`);
+}
 
-const LogLevelMap = {
-  info: {
-    path: path.resolve(resourcesPath, 'info.log'),
-  },
-  warn: {
-    path: path.resolve(resourcesPath, 'warn.log'),
-  },
-  error: {
-    path: path.resolve(resourcesPath, 'error.log'),
-  },
-};
+function rotateIfOversized(filePath: string) {
+  try {
+    const { size } = statSync(filePath);
+    if (size < MAX_LOG_BYTES) return;
+    const rotatedPath = `${filePath}.1`;
+    try {
+      unlinkSync(rotatedPath);
+    } catch {
+      // Previous backup may not exist.
+    }
+    renameSync(filePath, rotatedPath);
+  } catch {
+    // Log file may not exist yet.
+  }
+}
+
+const noop = () => undefined;
 
 export class Logger {
-  static doLog(level: keyof typeof LogLevelMap, message: string) {
+  static doLog(level: 'info' | 'warn' | 'error', message: string) {
     const fullMessage = `${new Date().toISOString()} ${message}\n`;
     if (isDev) {
+      // eslint-disable-next-line no-console
       console[level](fullMessage);
     }
-    if (LogLevelMap[level]) {
-      if (existsSync(LogLevelMap[level].path)) {
-        appendFile(LogLevelMap[level].path, fullMessage, noop);
-      } else {
-        writeFile(LogLevelMap[level].path, fullMessage, noop);
-      }
-    }
+    const filePath = getLogFilePath(level);
+    rotateIfOversized(filePath);
+    appendFile(filePath, fullMessage, 'utf8', noop);
   }
 
   static info(message: string) {

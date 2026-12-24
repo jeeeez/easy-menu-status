@@ -8,6 +8,8 @@ import {
   nativeTheme,
   powerMonitor,
   screen,
+  type WebContents,
+  type WebFrameMain,
 } from 'electron';
 import { exec, spawn } from 'node:child_process';
 import { resolveHtmlPath } from './util';
@@ -178,7 +180,6 @@ const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
 const QUICK_COMMAND_WIDTH = 760;
 const QUICK_COMMAND_HEIGHT = 450;
 const MAX_VISIBLE_RESULTS = 5;
-const DEFAULT_COMMAND_VALUE_UPDATE_INTERVAL = 10000;
 const QUICK_COMMAND_ICON_PIXEL_SIZE = 68;
 const SHORTCUT_RECOVERY_DELAY = 300;
 const SHORTCUT_RECOVERY_RETRY_DELAY = 1000;
@@ -244,20 +245,32 @@ export class QuickCommandController {
     QuickCommandController.normalizeConfig();
 
   private constructor() {
-    ipcMain.handle('quick-command:get-config', () => this.getViewConfig());
-    ipcMain.handle('quick-command:execute', (_event, input: unknown) =>
-      this.execute(typeof input === 'string' ? input : ''),
+    ipcMain.handle('quick-command:get-config', (event) =>
+      this.isTrustedQuickCommandSender(event) ? this.getViewConfig() : null,
+    );
+    ipcMain.handle('quick-command:execute', (event, input: unknown) =>
+      this.isTrustedQuickCommandSender(event)
+        ? this.execute(typeof input === 'string' ? input : '')
+        : { ok: false as const, error: 'Quick command request denied.' },
     );
     ipcMain.handle(
       'quick-command:search-applications',
-      (_event, query: unknown) => this.searchApplications(query),
+      (event, query: unknown) =>
+        this.isTrustedQuickCommandSender(event)
+          ? this.searchApplications(query)
+          : [],
     );
     ipcMain.handle(
       'quick-command:open-application',
-      (_event, applicationPath: unknown) =>
-        this.openApplication(applicationPath),
+      (event, applicationPath: unknown) =>
+        this.isTrustedQuickCommandSender(event)
+          ? this.openApplication(applicationPath)
+          : { ok: false as const, error: 'Quick command request denied.' },
     );
-    ipcMain.handle('quick-command:copy-text', (_event, text: unknown) => {
+    ipcMain.handle('quick-command:copy-text', (event, text: unknown) => {
+      if (!this.isTrustedQuickCommandSender(event)) {
+        return { ok: false as const, error: 'Quick command request denied.' };
+      }
       if (typeof text !== 'string' || !text) {
         return { ok: false as const, error: 'Nothing to copy' };
       }
@@ -266,16 +279,15 @@ export class QuickCommandController {
       this.hide();
       return { ok: true as const };
     });
-    ipcMain.on('quick-command:hide', () => this.hide());
+    ipcMain.on('quick-command:hide', (event) => {
+      if (this.isTrustedQuickCommandSender(event)) {
+        this.hide();
+      }
+    });
     ipcMain.on(
       'quick-command:set-visible-commands',
       (event, names: unknown) => {
-        if (
-          !this.window ||
-          this.window.isDestroyed() ||
-          event.sender !== this.window.webContents ||
-          event.senderFrame !== event.sender.mainFrame
-        ) {
+        if (!this.isTrustedQuickCommandSender(event)) {
           return;
         }
         this.setVisibleCommands(
@@ -347,6 +359,18 @@ export class QuickCommandController {
       });
   }
 
+  private isTrustedQuickCommandSender(event: {
+    sender: WebContents;
+    senderFrame: WebFrameMain | null;
+  }) {
+    return (
+      Boolean(this.window) &&
+      !this.window!.isDestroyed() &&
+      event.sender === this.window!.webContents &&
+      event.senderFrame === event.sender.mainFrame
+    );
+  }
+
   async setConfig(config?: QuickCommandConfig) {
     const revision = this.configRevision + 1;
     this.configRevision = revision;
@@ -368,7 +392,10 @@ export class QuickCommandController {
     this.updateShortcut();
     if (!this.config.enabled) this.hide();
     if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('quick-command:show', this.getViewConfig());
+      this.window.webContents.send(
+        'quick-command:update-config',
+        this.getViewConfig(),
+      );
       this.updateDynamicLabelTimer();
     }
   }
@@ -811,6 +838,9 @@ export class QuickCommandController {
       hasShadow: true,
       backgroundColor: '#00000000',
       webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
         // A stale macOS occlusion state must not suspend input focus/paint.
         backgroundThrottling: false,
         preload: app.isPackaged
@@ -1161,13 +1191,9 @@ export class QuickCommandController {
       return 0;
     }
 
-    if (command.autoUpdateInterval === 0) {
-      return 0;
-    }
-
     return command.autoUpdateInterval && command.autoUpdateInterval > 0
       ? command.autoUpdateInterval
-      : DEFAULT_COMMAND_VALUE_UPDATE_INTERVAL;
+      : 0;
   }
 
   private getNextDynamicLabelDueAt(now: number) {
@@ -1372,7 +1398,7 @@ export class QuickCommandController {
         this.buildUrl(command.url || '', query, false),
       );
       Logger.info(`Quick command open '${command.name}': ${url}`);
-      await WindowManager.instance(command.label).init(url, command.size);
+      await WindowManager.instance(command.name).init(url, command.size);
       return;
     }
 

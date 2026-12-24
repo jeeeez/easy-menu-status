@@ -39,6 +39,7 @@ export class TrayController {
   config: TrayMenuConfig | null = null;
   private configRevision = 0;
   private iconRefreshRevision = 0;
+  private lastConfigText = '';
 
   constructor() {
     app
@@ -47,7 +48,15 @@ export class TrayController {
         this.migrateLegacyConfig();
         await this.parseTrayConfig();
         this.createOrUpdateTray();
-        watchFile(TrayController.PATH, { interval: 100 }, async () => {
+        watchFile(TrayController.PATH, { interval: 250 }, async () => {
+          try {
+            const currentText = readFileSync(TrayController.PATH, 'utf-8');
+            if (currentText === this.lastConfigText) {
+              return;
+            }
+          } catch {
+            // Fall through to parseTrayConfig to report the error state.
+          }
           await this.parseTrayConfig();
           this.createOrUpdateTray();
           Logger.info('Tray config file changed');
@@ -112,6 +121,7 @@ export class TrayController {
     const revision = this.configRevision;
     try {
       const jsonWithComments = readFileSync(TrayController.PATH, 'utf-8');
+      this.lastConfigText = jsonWithComments;
       const jsonWithoutComments = stripJsonComments(jsonWithComments, {
         trailingCommas: true,
       });

@@ -6,6 +6,8 @@ import {
   MessageBoxOptions,
   OpenDialogOptions,
   shell,
+  type WebContents,
+  type WebFrameMain,
 } from 'electron';
 import {
   copyFileSync,
@@ -56,7 +58,11 @@ import {
   ThemeEditorWindow,
 } from './windows/theme-editor-window';
 import { QuickCommandController } from './quick-command';
-import type { QuickCommandCustomTheme } from '../shared/quick-command-theme';
+import {
+  QUICK_COMMAND_PRESET_THEMES,
+  QuickCommandCustomTheme,
+  QuickCommandPresetTheme,
+} from '../shared/quick-command-theme';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -163,13 +169,15 @@ export class SettingsController {
         return { ok: true as const };
       },
     );
-    ipcMain.handle('settings:theme-editor-load', () =>
-      ThemeEditorWindow.instance().getPayload(),
+    ipcMain.handle('settings:theme-editor-load', (event: IpcMainInvokeEvent) =>
+      this.isTrustedThemeEditorSender(event)
+        ? ThemeEditorWindow.instance().getPayload()
+        : null,
     );
     ipcMain.handle(
       'settings:theme-editor-save',
       async (
-        _event: IpcMainInvokeEvent,
+        event: IpcMainInvokeEvent,
         data: {
           mode: 'create' | 'edit';
           originalName?: string;
@@ -177,6 +185,31 @@ export class SettingsController {
           customTheme: QuickCommandCustomTheme;
         },
       ) => {
+        if (!this.isTrustedThemeEditorSender(event)) {
+          return { ok: false as const, error: 'Theme editor request denied.' };
+        }
+        if (
+          !isRecord(data) ||
+          (data.mode !== 'create' && data.mode !== 'edit') ||
+          typeof data.themeName !== 'string' ||
+          !isRecord(data.customTheme)
+        ) {
+          return { ok: false as const, error: 'Invalid theme payload.' };
+        }
+        const trimmedName = data.themeName.trim();
+        if (!trimmedName) {
+          return { ok: false as const, error: 'Theme name is required.' };
+        }
+        if (
+          QUICK_COMMAND_PRESET_THEMES.includes(
+            trimmedName as QuickCommandPresetTheme,
+          )
+        ) {
+          return {
+            ok: false as const,
+            error: 'Theme name cannot conflict with a built-in preset.',
+          };
+        }
         const snapshotResult = this.loadConfig();
         if (!snapshotResult.ok) {
           return snapshotResult;
@@ -189,16 +222,16 @@ export class SettingsController {
         if (
           data.mode === 'edit' &&
           data.originalName &&
-          data.originalName !== data.themeName
+          data.originalName !== trimmedName
         ) {
           delete nextThemes[data.originalName];
         }
-        nextThemes[data.themeName] = data.customTheme;
+        nextThemes[trimmedName] = data.customTheme;
         const nextConfig = {
           ...currentConfig,
           quickCommand: {
             ...quickCommand,
-            theme: data.themeName,
+            theme: trimmedName,
             themes: nextThemes,
           },
         };
@@ -213,17 +246,25 @@ export class SettingsController {
         return saveResult;
       },
     );
-    ipcMain.on('settings:theme-editor-close', () => {
-      ThemeEditorWindow.instance().close();
+    ipcMain.on('settings:theme-editor-close', (event) => {
+      if (this.isTrustedThemeEditorSender(event)) {
+        ThemeEditorWindow.instance().close();
+      }
     });
   }
 
-  private isTrustedSettingsSender(event: IpcMainInvokeEvent) {
-    const settingsWindow = TrayMenuWindow.instance().window;
+  private isTrustedWindowSender(
+    event: {
+      sender: WebContents;
+      senderFrame: WebFrameMain | null;
+    },
+    targetWindow: BrowserWindow | null,
+    expectedPage: string,
+  ) {
     if (
-      !settingsWindow ||
-      settingsWindow.isDestroyed() ||
-      event.sender.id !== settingsWindow.webContents.id ||
+      !targetWindow ||
+      targetWindow.isDestroyed() ||
+      event.sender.id !== targetWindow.webContents.id ||
       event.senderFrame !== event.sender.mainFrame
     ) {
       return false;
@@ -231,7 +272,7 @@ export class SettingsController {
 
     try {
       const senderUrl = new URL(event.senderFrame.url);
-      if (senderUrl.searchParams.get('page') !== 'setting') return false;
+      if (senderUrl.searchParams.get('page') !== expectedPage) return false;
       if (senderUrl.protocol === 'file:') return true;
       const developmentPort = process.env.PORT || '1212';
       return (
@@ -243,6 +284,25 @@ export class SettingsController {
     } catch {
       return false;
     }
+  }
+
+  private isTrustedSettingsSender(event: IpcMainInvokeEvent) {
+    return this.isTrustedWindowSender(
+      event,
+      TrayMenuWindow.instance().window,
+      'setting',
+    );
+  }
+
+  private isTrustedThemeEditorSender(event: {
+    sender: WebContents;
+    senderFrame: WebFrameMain | null;
+  }) {
+    return this.isTrustedWindowSender(
+      event,
+      ThemeEditorWindow.instance().window,
+      'theme-editor',
+    );
   }
 
   private async chooseIcon(event: IpcMainInvokeEvent) {

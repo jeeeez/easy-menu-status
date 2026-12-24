@@ -912,12 +912,12 @@ export function LocalIconsManagerField() {
       const result: SettingsLocalIconDeleteResult =
         await settingsBridge.deleteLocalIcon(fileName);
       if (!mountedRef.current) return;
-      if (result.ok && !result.canceled) {
+      if (result.ok) {
         setLocalIcons((currentIcons) =>
           currentIcons.filter((icon) => icon.fileName !== fileName),
         );
         setStatus({ kind: 'success', message: `Deleted ${fileName}.` });
-      } else if (result.ok) {
+      } else if (result.canceled) {
         setStatus({ kind: 'idle' });
       } else {
         setStatus({ kind: 'error', message: result.error });

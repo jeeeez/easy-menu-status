@@ -47,6 +47,22 @@ export const BUILT_IN_ICON_NAMES = [
   'figure.run.circle.fill',
 ] as const;
 
+export const QUICK_COMMAND_COUNTDOWN_STYLES = [
+  'number',
+  'background-fill',
+  'border-marquee',
+  'bottom-bar',
+] as const;
+
+export type QuickCommandCountdownStyle =
+  (typeof QUICK_COMMAND_COUNTDOWN_STYLES)[number];
+
+export function isQuickCommandCountdownStyle(
+  value: unknown,
+): value is QuickCommandCountdownStyle {
+  return QUICK_COMMAND_COUNTDOWN_STYLES.some((style) => style === value);
+}
+
 export interface QuickCommandEditorEntry {
   name: string;
   label?: string;
@@ -99,22 +115,6 @@ export interface AppSearchEditorConfig {
   enabled?: boolean;
   blacklist?: string[];
   [key: string]: unknown;
-}
-
-export const QUICK_COMMAND_COUNTDOWN_STYLES = [
-  'number',
-  'background-fill',
-  'border-marquee',
-  'bottom-bar',
-] as const;
-
-export type QuickCommandCountdownStyle =
-  (typeof QUICK_COMMAND_COUNTDOWN_STYLES)[number];
-
-export function isQuickCommandCountdownStyle(
-  value: unknown,
-): value is QuickCommandCountdownStyle {
-  return QUICK_COMMAND_COUNTDOWN_STYLES.some((style) => style === value);
 }
 
 export interface QuickCommandEditorConfig {

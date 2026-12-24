@@ -125,7 +125,26 @@ export function evaluateMathExpression(
     return null;
   };
 
-  const parseUnary = (): number | null => {
+  let parseUnary: () => number | null;
+
+  const parsePower = (): number | null => {
+    const base = parsePrimary();
+    if (base === null) {
+      return null;
+    }
+    const token = peek();
+    if (token?.type === 'operator' && token.value === '^') {
+      consume();
+      const exponent = parseUnary();
+      if (exponent === null) {
+        return null;
+      }
+      return base ** exponent;
+    }
+    return base;
+  };
+
+  parseUnary = (): number | null => {
     const token = peek();
     if (
       token?.type === 'operator' &&
@@ -138,28 +157,11 @@ export function evaluateMathExpression(
       }
       return token.value === '-' ? -operand : operand;
     }
-    return parsePrimary();
-  };
-
-  const parsePower = (): number | null => {
-    const base = parseUnary();
-    if (base === null) {
-      return null;
-    }
-    const token = peek();
-    if (token?.type === 'operator' && token.value === '^') {
-      consume();
-      const exponent = parsePower();
-      if (exponent === null) {
-        return null;
-      }
-      return base ** exponent;
-    }
-    return base;
+    return parsePower();
   };
 
   const parseMultiplicative = (): number | null => {
-    let left = parsePower();
+    let left = parseUnary();
     if (left === null) {
       return null;
     }
@@ -170,7 +172,7 @@ export function evaluateMathExpression(
         break;
       }
       consume();
-      const right = parsePower();
+      const right = parseUnary();
       if (right === null) {
         return null;
       }

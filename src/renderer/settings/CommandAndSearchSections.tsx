@@ -175,20 +175,22 @@ function CommandEntryEditor({
               value={entry.autoUpdateInterval}
               onChange={(autoUpdateInterval) => update({ autoUpdateInterval })}
             />
-            <SelectField
-              label="Countdown style"
-              options={[
-                { label: 'Auto', value: '' },
-                ...COUNTDOWN_STYLE_OPTIONS,
-              ]}
-              value={entry.countdownStyle ?? ''}
-              onChange={(value) =>
-                update({
-                  countdownStyle:
-                    (value as QuickCommandCountdownStyle) || undefined,
-                })
-              }
-            />
+            {(entry.autoUpdateInterval ?? 0) > 0 ? (
+              <SelectField
+                label="Countdown style"
+                options={[
+                  { label: 'Auto', value: '' },
+                  ...COUNTDOWN_STYLE_OPTIONS,
+                ]}
+                value={entry.countdownStyle ?? ''}
+                onChange={(value) =>
+                  update({
+                    countdownStyle:
+                      (value as QuickCommandCountdownStyle) || undefined,
+                  })
+                }
+              />
+            ) : null}
           </div>
         </>
       ) : null}
@@ -332,19 +334,29 @@ export function CommandsSettingsSection({
             }}
           />
           <div className="settings-collection-list">
-            {commands.map((command, index) => (
-              <button
-                className={`settings-collection-item ${
-                  index === selectedIndex ? 'is-selected' : ''
-                }`}
-                key={command.name}
-                type="button"
-                onClick={() => selectCommand(index)}
-              >
-                <span>{command.name || 'Untitled'}</span>
-                <small>{command.label || command.action}</small>
-              </button>
-            ))}
+            {(() => {
+              const seenCounts = new Map<string, number>();
+              return commands.map((command, index) => {
+                const baseKey = command.name.trim().toLowerCase();
+                const occurrence = (seenCounts.get(baseKey) ?? 0) + 1;
+                seenCounts.set(baseKey, occurrence);
+                const itemKey =
+                  occurrence > 1 ? `${baseKey}#${occurrence}` : baseKey;
+                return (
+                  <button
+                    className={`settings-collection-item ${
+                      index === selectedIndex ? 'is-selected' : ''
+                    }`}
+                    key={itemKey}
+                    type="button"
+                    onClick={() => selectCommand(index)}
+                  >
+                    <span>{command.name || 'Untitled'}</span>
+                    <small>{command.label || command.action}</small>
+                  </button>
+                );
+              });
+            })()}
           </div>
         </aside>
         <div className="settings-detail-pane">

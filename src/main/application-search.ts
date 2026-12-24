@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { app, nativeImage, shell } from 'electron';
+import { isApplicationBlocked } from '../shared/application-filter';
 
 const APPLICATION_ROOTS = [
   path.join(homedir(), 'Applications'),
@@ -452,30 +453,12 @@ export class ApplicationSearchService {
     if (process.platform !== 'darwin' || !query.trim()) return [];
 
     const applications = await this.getApplications();
-    const blockedEntries = blacklist
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .map((entry) => ({
-        normalized: normalizeSearchText(entry),
-        rawLower: entry.toLowerCase(),
-      }));
-    const isBlacklisted = (application: IndexedApplication) => {
-      if (blockedEntries.length === 0) return false;
-      const normalizedName = normalizeSearchText(application.name);
-      const lowerPath = application.path.toLowerCase();
-      return blockedEntries.some(
-        (entry) =>
-          (entry.normalized && normalizedName === entry.normalized) ||
-          lowerPath === entry.rawLower ||
-          lowerPath.endsWith(`/${entry.rawLower}`),
-      );
-    };
     const resultLimit = Math.min(
       MAX_SEARCH_RESULTS,
       Math.max(1, Math.floor(limit)),
     );
     const matches = applications
-      .filter((application) => !isBlacklisted(application))
+      .filter((application) => !isApplicationBlocked(application, blacklist))
       .map((application) => {
         const match = getApplicationMatch(application.name, query);
         return {

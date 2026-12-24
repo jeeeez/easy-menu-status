@@ -268,7 +268,7 @@ action at `http://localhost:1212/?page=quick-command&theme=celadon`. Replace
 
 Supported command actions:
 
-- `web-search`: search with a configured URL.
+- `open-in-browser`: open a URL or search query in a configured browser profile.
 - `browser-window`: open a URL inside Tide.
 - `copy-value`: copy static or generated text to the clipboard.
 - `execute-command`: run a local shell command.
@@ -285,13 +285,14 @@ typing `FIJI-103480` with the `fiji` command selected first becomes
 Use `{{query}}` or `{{encodedQuery}}` for URL-encoded text, and `{{rawQuery}}`
 for the unencoded input. For `copy-value`, `{{CommandValue}}` is the output of
 `command`; it can be used in `label` and `value`. When `label` contains
-`{{CommandValue}}`, the displayed value refreshes every 10 seconds by default;
-set `autoUpdateInterval` in milliseconds to customize it, or `0` to disable
-periodic display refresh. Set `countdownStyle` on a command to `number`,
+`{{CommandValue}}`, the displayed value refreshes once when shown; set
+`autoUpdateInterval` in milliseconds (greater than `0`) to enable periodic
+refresh and countdown. Set `countdownStyle` on a command to `number`,
 `background-fill`, `border-marquee`, or `bottom-bar` to override the global
 `quickCommand.countdownStyle` for that command. Leave it unset (`Auto`
-in Settings) to follow the global style. Set `openIn` to `browser-window` on a `web-search`
-command to open results inside Tide instead of the default browser.
+in Settings) to follow the global style. Legacy `web-search` actions are
+automatically migrated to `open-in-browser` (or `browser-window` when `openIn`
+is set to `browser-window`).
 
 For `open-in-browser`, each entry in `openInBrowser.profiles` defines an
 immutable `id`, a display `name`, the Chrome `profileDirectory`, and the browser

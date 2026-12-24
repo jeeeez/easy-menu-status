@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { createWindow } from '../helpers/window';
+import { ThemeEditorWindow } from './theme-editor-window';
 
 export class TrayMenuWindow {
   // eslint-disable-next-line no-use-before-define
@@ -29,12 +30,17 @@ export class TrayMenuWindow {
         window.on('closed', () => {
           this.window = null;
           this.$initPromise = null;
+          ThemeEditorWindow.instance().close();
         });
         return window;
       });
     }
 
-    await this.$initPromise.then((window) => window.show());
+    const window = await this.$initPromise;
+    if (!window.isDestroyed()) {
+      window.show();
+      window.focus();
+    }
     return this.window;
   }
 }

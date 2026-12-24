@@ -1,6 +1,10 @@
 import React from 'react';
 import { AppWindow, RefreshCw, Search } from 'lucide-react';
 import { TideEditorConfig } from '../../shared/config';
+import {
+  isApplicationBlocked,
+  normalizeApplicationText,
+} from '../../shared/application-filter';
 import { ToggleField } from './SettingsControls';
 
 interface ListedAppItem {
@@ -14,31 +18,6 @@ type FilterMode = 'all' | 'allowed' | 'blocked';
 interface ConfigSectionProps {
   config: TideEditorConfig;
   onChange: (config: TideEditorConfig) => void;
-}
-
-function normalizeText(value: string) {
-  return value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
-function isApplicationBlocked(app: ListedAppItem, blacklist: string[]) {
-  if (blacklist.length === 0) return false;
-  const normalizedName = normalizeText(app.name);
-  const lowerPath = app.path.toLowerCase();
-  return blacklist.some((entry) => {
-    const trimmed = entry.trim();
-    if (!trimmed) return false;
-    const normalizedEntry = normalizeText(trimmed);
-    const lowerEntry = trimmed.toLowerCase();
-    return (
-      (normalizedEntry && normalizedName === normalizedEntry) ||
-      lowerPath === lowerEntry ||
-      lowerPath.endsWith(`/${lowerEntry}`)
-    );
-  });
 }
 
 export function ApplicationsSettingsSection({
@@ -110,14 +89,14 @@ export function ApplicationsSettingsSection({
   );
 
   const filteredApplications = React.useMemo(() => {
-    const normalizedQuery = normalizeText(query);
+    const normalizedQuery = normalizeApplicationText(query);
     return applications.filter((app) => {
       const blocked = isApplicationBlocked(app, blacklist);
       if (filterMode === 'blocked' && !blocked) return false;
       if (filterMode === 'allowed' && blocked) return false;
       if (!normalizedQuery) return true;
       return (
-        normalizeText(app.name).includes(normalizedQuery) ||
+        normalizeApplicationText(app.name).includes(normalizedQuery) ||
         app.path.toLowerCase().includes(normalizedQuery)
       );
     });
