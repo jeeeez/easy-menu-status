@@ -51,7 +51,12 @@ import {
 import { Logger } from './utils/Logger';
 import { TrayController } from './tray';
 import { TrayMenuWindow } from './windows/tray-menu-window';
+import {
+  ThemeEditorInitPayload,
+  ThemeEditorWindow,
+} from './windows/theme-editor-window';
 import { QuickCommandController } from './quick-command';
+import type { QuickCommandCustomTheme } from '../shared/quick-command-theme';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -148,6 +153,69 @@ export class SettingsController {
         }
       },
     );
+    ipcMain.handle(
+      'settings:open-theme-editor',
+      async (event: IpcMainInvokeEvent, payload: ThemeEditorInitPayload) => {
+        if (!this.isTrustedSettingsSender(event)) {
+          return { ok: false as const, error: 'Settings request denied.' };
+        }
+        await ThemeEditorWindow.instance().open(payload);
+        return { ok: true as const };
+      },
+    );
+    ipcMain.handle('settings:theme-editor-load', () =>
+      ThemeEditorWindow.instance().getPayload(),
+    );
+    ipcMain.handle(
+      'settings:theme-editor-save',
+      async (
+        _event: IpcMainInvokeEvent,
+        data: {
+          mode: 'create' | 'edit';
+          originalName?: string;
+          themeName: string;
+          customTheme: QuickCommandCustomTheme;
+        },
+      ) => {
+        const snapshotResult = this.getConfig();
+        if (!snapshotResult.ok) {
+          return snapshotResult;
+        }
+        const currentConfig = snapshotResult.snapshot.config;
+        const quickCommand = currentConfig.quickCommand ?? {};
+        const nextThemes: Record<string, QuickCommandCustomTheme> = {
+          ...(quickCommand.themes ?? {}),
+        };
+        if (
+          data.mode === 'edit' &&
+          data.originalName &&
+          data.originalName !== data.themeName
+        ) {
+          delete nextThemes[data.originalName];
+        }
+        nextThemes[data.themeName] = data.customTheme;
+        const nextConfig = {
+          ...currentConfig,
+          quickCommand: {
+            ...quickCommand,
+            theme: data.themeName,
+            themes: nextThemes,
+          },
+        };
+        const saveResult = await this.saveConfig(nextConfig);
+        if (saveResult.ok) {
+          const settingsWindow = TrayMenuWindow.instance().window;
+          if (settingsWindow && !settingsWindow.isDestroyed()) {
+            settingsWindow.webContents.send('settings:config-updated');
+          }
+          ThemeEditorWindow.instance().close();
+        }
+        return saveResult;
+      },
+    );
+    ipcMain.on('settings:theme-editor-close', () => {
+      ThemeEditorWindow.instance().close();
+    });
   }
 
   private isTrustedSettingsSender(event: IpcMainInvokeEvent) {

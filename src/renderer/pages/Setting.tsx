@@ -4,10 +4,10 @@ import {
   Command,
   Compass,
   LayoutGrid,
-  Palette,
   RefreshCw,
   Save,
   Settings2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { TideEditorConfig } from '../../shared/config';
 import { ApplicationsSettingsSection } from '../settings/ApplicationsSection';
@@ -24,14 +24,14 @@ type SettingsSectionId =
   | 'quick-command'
   | 'applications'
   | 'open-in-browser'
-  | 'themes';
+  | 'preferences';
 
 const SETTINGS_SECTIONS = [
   { id: 'general', label: 'General', icon: AppWindow },
   { id: 'quick-command', label: 'Quick Command', icon: Command },
   { id: 'applications', label: 'Applications', icon: LayoutGrid },
   { id: 'open-in-browser', label: 'Open in Browser', icon: Compass },
-  { id: 'themes', label: 'Themes', icon: Palette },
+  { id: 'preferences', label: 'Preferences', icon: SlidersHorizontal },
 ] as const;
 
 const PREVIEW_CONFIG: TideEditorConfig = {
@@ -42,7 +42,7 @@ const PREVIEW_CONFIG: TideEditorConfig = {
     enabled: true,
     shortcut: 'CommandOrControl+Space',
     defaultCommand: 'g',
-    theme: 'macos-glass',
+    theme: 'alfred-classic',
     openInBrowser: {
       interceptSystemLinks: true,
       registerAsDefaultBrowser: false,
@@ -131,7 +131,11 @@ export function SettingPage() {
   React.useEffect(() => {
     document.title = 'Tide Settings';
     loadConfig();
-  }, [loadConfig]);
+    if (!settingsBridge?.onConfigUpdated) return undefined;
+    return settingsBridge.onConfigUpdated(() => {
+      loadConfig();
+    });
+  }, [loadConfig, settingsBridge]);
 
   const isDirty =
     config !== null &&
@@ -201,7 +205,7 @@ export function SettingPage() {
         return (
           <OpenInBrowserSettingsSection config={config} onChange={setConfig} />
         );
-      case 'themes':
+      case 'preferences':
         return <ThemesSettingsSection config={config} onChange={setConfig} />;
       case 'general':
       default:

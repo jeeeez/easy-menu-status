@@ -14,6 +14,8 @@ import type {
   ApplicationSearchResult,
   ListedApplication,
 } from './application-search';
+import type { ThemeEditorInitPayload } from './windows/theme-editor-window';
+import type { QuickCommandCustomTheme } from '../shared/quick-command-theme';
 import type { TideEditorConfig, SettingsConfigResult } from '../shared/config';
 import {
   SETTINGS_ICON_MAX_INPUT_BYTES,
@@ -25,7 +27,11 @@ import {
   type SettingsIconPreviewResult,
 } from '../shared/icon-import';
 
-export type Channels = 'quick-command:show' | 'quick-command:update-config';
+export type Channels =
+  | 'quick-command:show'
+  | 'quick-command:update-config'
+  | 'settings:theme-editor-init'
+  | 'settings:config-updated';
 export type InvokeChannels =
   | 'quick-command:get-config'
   | 'quick-command:execute'
@@ -39,7 +45,10 @@ export type InvokeChannels =
   | 'settings:list-local-icons'
   | 'settings:delete-local-icon'
   | 'settings:reveal-local-icon'
-  | 'settings:list-applications';
+  | 'settings:list-applications'
+  | 'settings:open-theme-editor'
+  | 'settings:theme-editor-load'
+  | 'settings:theme-editor-save';
 
 function importIcon(request: SettingsIconImportRequest) {
   return ipcRenderer.invoke(
@@ -216,6 +225,48 @@ const electronHandler = {
         | { ok: true; applications: ListedApplication[] }
         | { ok: false; error: string }
       >;
+    },
+    openThemeEditor(payload: ThemeEditorInitPayload) {
+      return ipcRenderer.invoke(
+        'settings:open-theme-editor',
+        payload,
+      ) as Promise<{ ok: true } | { ok: false; error: string }>;
+    },
+    loadThemeEditor() {
+      return ipcRenderer.invoke(
+        'settings:theme-editor-load',
+      ) as Promise<ThemeEditorInitPayload | null>;
+    },
+    saveThemeEditor(data: {
+      mode: 'create' | 'edit';
+      originalName?: string;
+      themeName: string;
+      customTheme: QuickCommandCustomTheme;
+    }) {
+      return ipcRenderer.invoke(
+        'settings:theme-editor-save',
+        data,
+      ) as Promise<SettingsConfigResult>;
+    },
+    closeThemeEditor() {
+      ipcRenderer.send('settings:theme-editor-close');
+    },
+    onThemeEditorInit(func: (payload: ThemeEditorInitPayload) => void) {
+      const subscription = (
+        _event: IpcRendererEvent,
+        payload: ThemeEditorInitPayload,
+      ) => func(payload);
+      ipcRenderer.on('settings:theme-editor-init', subscription);
+      return () => {
+        ipcRenderer.removeListener('settings:theme-editor-init', subscription);
+      };
+    },
+    onConfigUpdated(func: () => void) {
+      const subscription = () => func();
+      ipcRenderer.on('settings:config-updated', subscription);
+      return () => {
+        ipcRenderer.removeListener('settings:config-updated', subscription);
+      };
     },
   },
 };
