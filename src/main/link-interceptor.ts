@@ -80,6 +80,8 @@ export class LinkInterceptorController {
     const shouldRegister =
       this.config.interceptSystemLinks && this.config.registerAsDefaultBrowser;
     URL_PROTOCOLS.forEach((protocol) => {
+      // Re-registering makes macOS prompt again even when nothing changes.
+      if (app.isDefaultProtocolClient(protocol) === shouldRegister) return;
       const ok = shouldRegister
         ? app.setAsDefaultProtocolClient(protocol)
         : app.removeAsDefaultProtocolClient(protocol);
