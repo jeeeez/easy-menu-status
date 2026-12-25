@@ -595,3 +595,175 @@ struct StyledSegmentedControl<Value: Hashable>: View {
         )
     }
 }
+
+// MARK: - Shortcut Recorder
+
+struct ShortcutRecorderField: View {
+    @Binding var shortcut: String
+    let theme: TideTheme
+    var onRecordingChange: ((Bool) -> Void)?
+
+    @State private var isRecording = false
+    @State private var isHovered = false
+    @State private var hintMessage = ""
+    @State private var monitor: Any?
+
+    private var displayValue: String {
+        if isRecording {
+            return hintMessage.isEmpty ? L10n.t("commands.shortcutRecording") : hintMessage
+        }
+        let trimmed = shortcut.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return L10n.t("commands.shortcutRecordHint") }
+        return Self.prettyDisplay(trimmed)
+    }
+
+    var body: some View {
+        Button {
+            if isRecording {
+                stopRecording()
+            } else {
+                startRecording()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isRecording ? "record.circle.fill" : "keyboard")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundColor(isRecording ? theme.accent : theme.appMuted)
+                Text(displayValue)
+                    .font(isRecording ? theme.font(size: 12.5, weight: .medium) : .system(size: 13, weight: .medium, design: .monospaced))
+                    .foregroundColor(
+                        isRecording
+                            ? theme.accent
+                            : (shortcut.isEmpty ? theme.appMuted : theme.appText)
+                    )
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !isRecording && !shortcut.isEmpty {
+                    Text(L10n.t("commands.shortcutRecordHint"))
+                        .font(theme.font(size: 10.5))
+                        .foregroundColor(theme.appMuted.opacity(0.8))
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: max(5, theme.appRadius - 2), style: .continuous)
+                    .fill(isRecording ? theme.accent.opacity(0.10) : theme.appControl)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: max(5, theme.appRadius - 2), style: .continuous)
+                    .strokeBorder(
+                        isRecording
+                            ? theme.accent.opacity(0.95)
+                            : (isHovered ? theme.appText.opacity(0.28) : theme.appBorder),
+                        lineWidth: isRecording ? 1.4 : 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .pointerCursor()
+        .onDisappear {
+            stopRecording()
+        }
+    }
+
+    private func startRecording() {
+        isRecording = true
+        hintMessage = ""
+        onRecordingChange?(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Escape without modifiers cancels recording
+            let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if event.keyCode == 53 && mods.isEmpty {
+                stopRecording()
+                return nil
+            }
+
+            let hasPrimaryModifier = mods.contains(.command) || mods.contains(.control) || mods.contains(.option)
+            guard hasPrimaryModifier else {
+                hintMessage = L10n.t("commands.shortcutNeedModifier")
+                return nil
+            }
+
+            guard let keyName = Self.keyName(from: event) else {
+                return nil
+            }
+
+            var parts: [String] = []
+            if mods.contains(.command) {
+                parts.append("CommandOrControl")
+            } else if mods.contains(.control) {
+                parts.append("Control")
+            }
+            if mods.contains(.option) { parts.append("Alt") }
+            if mods.contains(.shift) { parts.append("Shift") }
+            parts.append(keyName)
+
+            shortcut = parts.joined(separator: "+")
+            stopRecording()
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+        if isRecording {
+            isRecording = false
+            hintMessage = ""
+            onRecordingChange?(false)
+        }
+    }
+
+    static func prettyDisplay(_ accelerator: String) -> String {
+        let parts = accelerator.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }
+        return parts.map { part -> String in
+            switch part.lowercased() {
+            case "commandorcontrol", "cmdorctrl", "command", "cmd", "super": return "⌘"
+            case "control", "ctrl": return "⌃"
+            case "alt", "option", "opt": return "⌥"
+            case "shift": return "⇧"
+            case "space": return "Space"
+            case "return", "enter": return "↩"
+            case "tab": return "⇥"
+            case "escape", "esc": return "⎋"
+            default: return part.uppercased()
+            }
+        }.joined(separator: " ")
+    }
+
+    private static func keyName(from event: NSEvent) -> String? {
+        switch event.keyCode {
+        case 49: return "Space"
+        case 36: return "Return"
+        case 48: return "Tab"
+        case 53: return "Escape"
+        case 122: return "F1"
+        case 120: return "F2"
+        case 99: return "F3"
+        case 118: return "F4"
+        case 96: return "F5"
+        case 97: return "F6"
+        case 98: return "F7"
+        case 100: return "F8"
+        case 101: return "F9"
+        case 109: return "F10"
+        case 103: return "F11"
+        case 111: return "F12"
+        default:
+            guard let chars = event.charactersIgnoringModifiers?.uppercased(), chars.count == 1 else {
+                return nil
+            }
+            let ch = chars.first!
+            if ch.isASCII && (ch.isLetter || ch.isNumber) {
+                return String(ch)
+            }
+            return nil
+        }
+    }
+}

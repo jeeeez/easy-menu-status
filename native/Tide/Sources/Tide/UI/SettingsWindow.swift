@@ -8,6 +8,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case applications = "Applications"
     case openInBrowser = "Browsers"
     case preferences = "Preferences"
+    case about = "About"
 
     var id: String { rawValue }
 
@@ -18,6 +19,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .applications: return L10n.t("nav.applications")
         case .openInBrowser: return L10n.t("nav.browsers")
         case .preferences: return L10n.t("nav.preferences")
+        case .about: return L10n.t("nav.about")
         }
     }
 
@@ -28,6 +30,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .applications: return "square.grid.2x2"
         case .openInBrowser: return "safari"
         case .preferences: return "slider.horizontal.3"
+        case .about: return "info.circle"
         }
     }
 }
@@ -46,7 +49,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window?.appearance = theme.nsAppearance
     }
 
-    func show(theme: TideTheme, preferredScreen: NSScreen? = nil) {
+    func show(theme: TideTheme, preferredScreen: NSScreen? = nil, initialSection: SettingsSection? = nil) {
+        if let initialSection {
+            bridge.selectSection(initialSection)
+        }
         if let window {
             window.appearance = theme.nsAppearance
             centerWindow(window, on: preferredScreen)
@@ -55,7 +61,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             return
         }
 
-        let rootView = SettingsRootView(controller: controller, bridge: bridge)
+        let rootView = SettingsRootView(controller: controller, bridge: bridge, initialSection: initialSection ?? .general)
         let hosting = NSHostingView(rootView: rootView)
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1080, height: 740),
@@ -119,11 +125,13 @@ final class SettingsDraftBridge {
     var isDirty = false
     var save: () -> Bool = { true }
     var discard: () -> Void = {}
+    var selectSection: (SettingsSection) -> Void = { _ in }
 }
 
 struct SettingsRootView: View {
     let controller: AppController
     let bridge: SettingsDraftBridge
+    let initialSection: SettingsSection
     @ObservedObject private var i18n = LocalizationManager.shared
     @State private var section: SettingsSection = .general
     @State private var draft: TideConfig = TideConfig()
@@ -161,6 +169,8 @@ struct SettingsRootView: View {
                         OpenInBrowserSettingsView(draft: $draft, theme: theme)
                     case .preferences:
                         PreferencesSettingsView(draft: $draft, theme: theme)
+                    case .about:
+                        AboutSettingsView(theme: theme)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,6 +183,7 @@ struct SettingsRootView: View {
         .background(theme.appSurface)
         .coordinateSpace(name: "settings-root")
         .onAppear {
+            section = initialSection
             savedConfig = controller.config
             draft = controller.config
             syncBridge()
@@ -212,6 +223,9 @@ struct SettingsRootView: View {
             statusMessage = ""
             isError = false
             bridge.isDirty = false
+        }
+        bridge.selectSection = { [self] target in
+            section = target
         }
     }
 
@@ -1130,30 +1144,19 @@ private struct CommandsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .bottom, spacing: 16) {
-                StyledField(label: L10n.t("commands.shortcut"), theme: theme) {
-                    StyledTextField(
-                        placeholder: "CommandOrControl+Space",
-                        text: Binding(
-                            get: { draft.quickCommand?.shortcut ?? "" },
-                            set: { ensureQuickCommand(); draft.quickCommand?.shortcut = $0 }
-                        ),
-                        theme: theme,
-                        monospaced: true
-                    )
-                }
-
-                StyledField(label: L10n.t("commands.defaultCommand"), theme: theme) {
-                    let options = [SelectOption(value: "", label: L10n.t("common.automatic"))]
-                        + commands.map { SelectOption(value: $0.name, label: $0.name.isEmpty ? "Untitled" : $0.name) }
-                    StyledSelect(
-                        selection: Binding(
-                            get: { draft.quickCommand?.defaultCommand ?? "" },
-                            set: { ensureQuickCommand(); draft.quickCommand?.defaultCommand = $0 }
-                        ),
-                        options: options,
-                        theme: theme
-                    )
+            StyledField(label: L10n.t("commands.shortcut"), theme: theme) {
+                ShortcutRecorderField(
+                    shortcut: Binding(
+                        get: { draft.quickCommand?.shortcut ?? "" },
+                        set: { ensureQuickCommand(); draft.quickCommand?.shortcut = $0 }
+                    ),
+                    theme: theme
+                ) { isRecording in
+                    if isRecording {
+                        AppController.shared.suspendShortcut()
+                    } else {
+                        AppController.shared.resumeShortcut()
+                    }
                 }
             }
 
@@ -2272,11 +2275,15 @@ private struct PreferencesSettingsView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .bottom, spacing: 16) {
-                    Text(L10n.t("nav.preferences"))
-                        .font(theme.font(size: 14, weight: .semibold))
-                    Spacer()
-                    StyledField(label: L10n.t("prefs.language"), theme: theme) {
+                Text(L10n.t("nav.preferences"))
+                    .font(theme.font(size: 14, weight: .semibold))
+
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(L10n.t("prefs.language"))
+                            .font(theme.font(size: 13))
+                            .foregroundColor(theme.appText)
+                        Spacer()
                         StyledSelect(
                             selection: Binding(
                                 get: { selectedLanguage },
@@ -2288,9 +2295,19 @@ private struct PreferencesSettingsView: View {
                             options: AppLanguage.allCases.map { SelectOption(value: $0, label: $0.displayName) },
                             theme: theme
                         )
-                        .frame(width: 150)
+                        .frame(width: 220)
                     }
-                    StyledField(label: L10n.t("prefs.countdownStyle"), theme: theme) {
+                    .padding(.vertical, 10)
+
+                    Rectangle()
+                        .fill(theme.appBorder.opacity(0.7))
+                        .frame(height: 1)
+
+                    HStack {
+                        Text(L10n.t("prefs.countdownStyle"))
+                            .font(theme.font(size: 13))
+                            .foregroundColor(theme.appText)
+                        Spacer()
                         StyledSelect(
                             selection: Binding(
                                 get: { countdownStyle },
@@ -2302,8 +2319,9 @@ private struct PreferencesSettingsView: View {
                             options: CountdownStyle.allCases.map { SelectOption(value: $0, label: $0.displayName) },
                             theme: theme
                         )
-                        .frame(width: 210)
+                        .frame(width: 220)
                     }
+                    .padding(.vertical, 10)
                 }
 
                 // Live Preview
@@ -2453,5 +2471,91 @@ private struct PreferencesSettingsView: View {
                 .overlay(RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous).strokeBorder(theme.panelBorderColor))
         )
         .shadow(color: theme.panelShadowColor, radius: 14, x: 0, y: 8)
+    }
+}
+
+// MARK: - About
+
+private struct AboutSettingsView: View {
+    let theme: TideTheme
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                Spacer().frame(height: 24)
+
+                if let appIcon = NSApp.applicationIconImage {
+                    Image(nsImage: appIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 88, height: 88)
+                        .shadow(color: Color.black.opacity(theme.isDark ? 0.45 : 0.16), radius: 14, x: 0, y: 6)
+                }
+
+                VStack(spacing: 6) {
+                    Text("Tide")
+                        .font(theme.font(size: 26, weight: .bold))
+                        .foregroundColor(theme.appText)
+                    Text(L10n.f("about.version", appVersion))
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .foregroundColor(theme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(theme.accent.opacity(0.14))
+                        )
+                }
+
+                Text(L10n.t("about.tagline"))
+                    .font(theme.font(size: 13.5))
+                    .foregroundColor(theme.appMuted)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 420)
+
+                Text(L10n.t("about.platform"))
+                    .font(theme.font(size: 12))
+                    .foregroundColor(theme.appMuted.opacity(0.85))
+
+                Rectangle()
+                    .fill(theme.appBorder.opacity(0.7))
+                    .frame(width: 280, height: 1)
+                    .padding(.vertical, 4)
+
+                HStack(spacing: 10) {
+                    StyledButton(title: L10n.t("about.github"), systemImage: "link", theme: theme, height: 32) {
+                        if let url = URL(string: "https://github.com/jeeeez/tide") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    StyledButton(title: L10n.t("about.gitee"), systemImage: "link", theme: theme, height: 32) {
+                        if let url = URL(string: "https://gitee.com/jeezlee/tide") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    StyledButton(title: L10n.t("about.openConfig"), systemImage: "doc.text", theme: theme, height: 30) {
+                        NSWorkspace.shared.activateFileViewerSelecting([TideConfig.defaultConfigPath])
+                    }
+                    StyledButton(title: L10n.t("about.openLogs"), systemImage: "folder", theme: theme, height: 30) {
+                        let logsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Tide")
+                        NSWorkspace.shared.open(logsDir)
+                    }
+                }
+
+                Text("MIT License © 2026 Jeff Li")
+                    .font(theme.font(size: 11))
+                    .foregroundColor(theme.appMuted.opacity(0.65))
+                    .padding(.top, 12)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(24)
+        }
     }
 }

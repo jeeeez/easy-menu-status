@@ -106,6 +106,9 @@ final class AppController: ObservableObject {
     private func rebuildStatusMenu() {
         guard let item = statusItem else { return }
         let menu = NSMenu()
+        let aboutItem = NSMenuItem(title: L10n.t("menu.about"), action: #selector(openAboutFromMenu), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
         let settingsItem = NSMenuItem(title: L10n.t("menu.settings"), action: #selector(openSettingsFromMenu), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -136,8 +139,12 @@ final class AppController: ObservableObject {
         button.toolTip = config.description ?? ""
     }
 
+    @objc private func openAboutFromMenu() {
+        openSettings(initialSection: .about)
+    }
+
     @objc private func openSettingsFromMenu() {
-        openSettings()
+        openSettings(initialSection: nil)
     }
 
     @objc private func quitFromMenu() {
@@ -200,6 +207,14 @@ final class AppController: ObservableObject {
         }
     }
 
+    func suspendShortcut() {
+        hotKeyManager.unregister()
+    }
+
+    func resumeShortcut() {
+        updateShortcut()
+    }
+
     func toggleQuickCommand() {
         if isPanelVisible {
             hideQuickCommand()
@@ -225,7 +240,7 @@ final class AppController: ObservableObject {
         panel?.orderOut(nil)
     }
 
-    func openSettings() {
+    func openSettings(initialSection: SettingsSection? = nil) {
         let targetScreen = lastQuickCommandScreen
             ?? NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
             ?? NSScreen.main
@@ -233,7 +248,7 @@ final class AppController: ObservableObject {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(controller: self)
         }
-        settingsWindowController?.show(theme: currentTheme, preferredScreen: targetScreen)
+        settingsWindowController?.show(theme: currentTheme, preferredScreen: targetScreen, initialSection: initialSection)
     }
 
     // MARK: - Dynamic Labels ({{CommandValue}})

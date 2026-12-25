@@ -24,6 +24,7 @@ enum LocaleEN {
         "common.all": "All",
 
         // Menu bar & App menu
+        "menu.about": "About Tide",
         "menu.settings": "Settings",
         "menu.quit": "Quit",
         "menu.quitTide": "Quit Tide",
@@ -68,6 +69,14 @@ enum LocaleEN {
         "nav.applications": "Applications",
         "nav.browsers": "Browsers",
         "nav.preferences": "Preferences",
+        "nav.about": "About",
+        "about.tagline": "A lightweight native macOS menu bar launcher and browser link router.",
+        "about.version": "Version %@",
+        "about.platform": "macOS 13.0+ · Apple Silicon (arm64)",
+        "about.openLogs": "Open Logs Folder",
+        "about.openConfig": "Reveal Config in Finder",
+        "about.github": "GitHub",
+        "about.gitee": "Gitee",
         "sidebar.collapse": "Collapse sidebar",
         "sidebar.expand": "Expand sidebar",
         "header.reloadTooltip": "Reload configuration (⌘R)",
@@ -109,6 +118,9 @@ enum LocaleEN {
 
         // Commands
         "commands.shortcut": "Shortcut",
+        "commands.shortcutRecordHint": "Click to record",
+        "commands.shortcutRecording": "Press shortcut… (Esc to cancel)",
+        "commands.shortcutNeedModifier": "Include at least ⌘, ⌃, or ⌥",
         "commands.defaultCommand": "Default command",
         "commands.addTooltip": "Add command",
         "commands.duplicateTooltip": "Duplicate",

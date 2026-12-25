@@ -24,6 +24,7 @@ enum LocaleZHHans {
         "common.all": "全部",
 
         // Menu bar & App menu
+        "menu.about": "关于 Tide",
         "menu.settings": "设置",
         "menu.quit": "退出",
         "menu.quitTide": "退出 Tide",
@@ -68,6 +69,14 @@ enum LocaleZHHans {
         "nav.applications": "应用",
         "nav.browsers": "浏览器",
         "nav.preferences": "偏好",
+        "nav.about": "关于",
+        "about.tagline": "轻量级原生 macOS 菜单栏启动器与浏览器链接路由工具。",
+        "about.version": "版本 %@",
+        "about.platform": "macOS 13.0+ · Apple Silicon (arm64)",
+        "about.openLogs": "打开日志目录",
+        "about.openConfig": "在访达中显示配置",
+        "about.github": "GitHub",
+        "about.gitee": "Gitee",
         "sidebar.collapse": "收起侧边栏",
         "sidebar.expand": "展开侧边栏",
         "header.reloadTooltip": "重新加载配置 (⌘R)",
@@ -109,6 +118,9 @@ enum LocaleZHHans {
 
         // Commands
         "commands.shortcut": "快捷键",
+        "commands.shortcutRecordHint": "点击录入",
+        "commands.shortcutRecording": "请按下快捷键…（Esc 取消）",
+        "commands.shortcutNeedModifier": "请至少包含 ⌘、⌃ 或 ⌥",
         "commands.defaultCommand": "默认命令",
         "commands.addTooltip": "添加命令",
         "commands.duplicateTooltip": "复制命令",
