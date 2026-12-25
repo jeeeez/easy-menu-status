@@ -108,7 +108,25 @@ enum CommandMatcher {
             }
         }
 
+        if let aliases = command.aliases {
+            for (idx, alias) in aliases.enumerated() where alias.contains("*") {
+                if wildcardMatches(pattern: alias.lowercased(), text: queryLower) {
+                    let score = alias.trimmingCharacters(in: .whitespaces) == "*" ? 100 : 300
+                    return CommandMatch(field: .alias(idx), ranges: [], score: score)
+                }
+            }
+        }
+
         return nil
+    }
+
+    private static func wildcardMatches(pattern: String, text: String) -> Bool {
+        let p = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty else { return false }
+        if p == "*" { return true }
+        let escaped = NSRegularExpression.escapedPattern(for: p)
+        let regexPattern = "^" + escaped.replacingOccurrences(of: "\\*", with: ".*") + "$"
+        return text.range(of: regexPattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     static func rank(commands: [QuickCommandEntry], input: String, defaultCommand: String) -> [(command: QuickCommandEntry, match: CommandMatch)] {
@@ -137,14 +155,16 @@ enum CommandMatcher {
 
     static func isCanonicalInput(_ input: String, for command: QuickCommandEntry) -> Bool {
         let lower = input.trimmingCharacters(in: .whitespaces).lowercased()
-        return command.identifiers.contains { lower == $0 || lower.hasPrefix("\($0) ") }
+        return command.identifiers.contains { id in
+            !id.contains("*") && (lower == id || lower.hasPrefix("\(id) "))
+        }
     }
 
     static func findExplicitCommand(input: String, in commands: [QuickCommandEntry]) -> (command: QuickCommandEntry, identifier: String)? {
         let normalized = input.lowercased()
         var best: (command: QuickCommandEntry, identifier: String)?
         for command in commands {
-            for identifier in command.identifiers {
+            for identifier in command.identifiers where !identifier.contains("*") {
                 if normalized == identifier || normalized.hasPrefix("\(identifier) ") {
                     if best == nil || identifier.count > best!.identifier.count {
                         best = (command, identifier)

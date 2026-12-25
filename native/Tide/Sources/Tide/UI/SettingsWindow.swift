@@ -263,13 +263,32 @@ struct SettingsRootView: View {
             Spacer()
 
             if !isSidebarCollapsed {
-                Text(TideConfig.defaultConfigPath.path)
-                    .font(.system(size: 10, design: .monospaced))
+                Button {
+                    let path = TideConfig.defaultConfigPath.path
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    pb.setString(path, forType: .string)
+                    statusMessage = L10n.f("sidebar.configCopied", path)
+                    isError = false
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 9.5))
+                        Text(TideConfig.defaultConfigPath.path)
+                            .font(.system(size: 10, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                     .foregroundColor(theme.appMuted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
                     .padding(.horizontal, 9)
-                    .padding(.bottom, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.t("sidebar.copyConfigTooltip"))
+                .pointerCursor()
+                .padding(.bottom, 4)
             }
         }
         .padding(.horizontal, isSidebarCollapsed ? 8 : 10)
@@ -448,6 +467,20 @@ private struct SidebarNavButton: View {
 
 // MARK: - Reusable Icon Picker
 
+private enum IconPickerTab: String, CaseIterable, Identifiable {
+    case builtIn
+    case local
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .builtIn: return L10n.t("iconPicker.builtIn")
+        case .local: return L10n.t("iconPicker.local")
+        }
+    }
+}
+
 private struct IconPickerField: View {
     let label: String
     @Binding var iconName: String
@@ -458,21 +491,21 @@ private struct IconPickerField: View {
 
     @State private var isOpen = false
     @State private var isHovered = false
+    @State private var activeTab: IconPickerTab = .builtIn
 
-    private var iconItems: [String] {
-        var list: [String] = [""]
-        var seen = Set<String>([""])
-        for name in IconStore.builtInNames {
-            if seen.insert(name).inserted {
-                list.append(name)
-            }
-        }
+    private var builtInItems: [String] {
+        [""] + IconStore.builtInNames
+    }
+
+    private var localItems: [String] {
+        var list: [String] = []
+        var seen = Set<String>()
         for name in localIcons {
             if seen.insert(name).inserted {
                 list.append(name)
             }
         }
-        if !iconName.isEmpty && seen.insert(iconName).inserted {
+        if !iconName.isEmpty && !IconStore.isBuiltInIcon(iconName) && seen.insert(iconName).inserted {
             list.append(iconName)
         }
         return list
@@ -480,7 +513,7 @@ private struct IconPickerField: View {
 
     private func displayLabel(for name: String) -> String {
         if name.isEmpty { return L10n.t("common.none") }
-        if !IconStore.builtInNames.contains(name) && !localIcons.contains(name) {
+        if !IconStore.isBuiltInIcon(name) && !localIcons.contains(name) {
             return "\(name) (Custom)"
         }
         return name
@@ -490,6 +523,9 @@ private struct IconPickerField: View {
         StyledField(label: label, theme: theme) {
             HStack(spacing: 8) {
                 Button {
+                    if !isOpen {
+                        activeTab = (!iconName.isEmpty && !IconStore.isBuiltInIcon(iconName)) ? .local : .builtIn
+                    }
                     isOpen.toggle()
                 } label: {
                     HStack(spacing: 10) {
@@ -528,23 +564,50 @@ private struct IconPickerField: View {
                 .onHover { isHovered = $0 }
                 .pointerCursor()
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(iconItems, id: \.self) { name in
-                                IconPickerOptionRow(
-                                    name: name,
-                                    label: displayLabel(for: name),
-                                    isSelected: name == iconName,
-                                    theme: theme
-                                ) {
-                                    iconName = name
-                                    isOpen = false
+                    VStack(spacing: 0) {
+                        StyledSegmentedControl(
+                            selection: $activeTab,
+                            options: IconPickerTab.allCases.map { tab in
+                                let count = tab == .builtIn ? IconStore.builtInNames.count : localItems.count
+                                return SelectOption(value: tab, label: "\(tab.title) (\(count))")
+                            },
+                            theme: theme
+                        )
+                        .padding(8)
+
+                        Rectangle()
+                            .fill(theme.appBorder.opacity(0.7))
+                            .frame(height: 1)
+
+                        let currentItems = activeTab == .builtIn ? builtInItems : localItems
+                        if currentItems.isEmpty {
+                            Text(L10n.t("iconPicker.emptyLocal"))
+                                .font(theme.font(size: 12))
+                                .foregroundColor(theme.appMuted)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 32)
+                        } else {
+                            ScrollView {
+                                LazyVStack(alignment: .leading, spacing: 2) {
+                                    ForEach(currentItems, id: \.self) { name in
+                                        IconPickerOptionRow(
+                                            name: name,
+                                            label: displayLabel(for: name),
+                                            isSelected: name == iconName,
+                                            theme: theme
+                                        ) {
+                                            iconName = name
+                                            isOpen = false
+                                        }
+                                    }
                                 }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 8)
                             }
+                            .frame(height: min(268, CGFloat(currentItems.count) * 34 + 16))
                         }
-                        .padding(6)
                     }
-                    .frame(minWidth: 240, maxWidth: 340, maxHeight: 300)
+                    .frame(width: 280)
                     .background(theme.appSurface)
                 }
 
@@ -1273,16 +1336,21 @@ private struct CommandsSettingsView: View {
             )
 
             if entry.action == .openInBrowser || entry.action == .browserWindow {
-                StyledField(label: L10n.t("commands.url"), theme: theme) {
-                    StyledTextField(
-                        placeholder: "https://example.com/{{query}}",
-                        text: Binding(
-                            get: { entry.url ?? "" },
-                            set: { binding.wrappedValue.url = $0 }
-                        ),
-                        theme: theme,
-                        monospaced: true
-                    )
+                VStack(alignment: .leading, spacing: 5) {
+                    StyledField(label: L10n.t("commands.url"), theme: theme) {
+                        StyledTextField(
+                            placeholder: "https://example.com/{{query}}",
+                            text: Binding(
+                                get: { entry.url ?? "" },
+                                set: { binding.wrappedValue.url = $0 }
+                            ),
+                            theme: theme,
+                            monospaced: true
+                        )
+                    }
+                    TemplateVariablesBar(variables: ["{{query}}", "{{encodedQuery}}", "{{rawQuery}}"], theme: theme) { token in
+                        binding.wrappedValue.url = (binding.wrappedValue.url ?? "") + token
+                    }
                 }
             }
 
@@ -1302,25 +1370,35 @@ private struct CommandsSettingsView: View {
             }
 
             if entry.action == .copyValue {
-                StyledField(label: L10n.t("commands.command"), theme: theme) {
-                    StyledTextField(
-                        placeholder: L10n.t("commands.commandOptionalPlaceholder"),
-                        text: Binding(
-                            get: { entry.command ?? "" },
-                            set: { binding.wrappedValue.command = $0 }
-                        ),
-                        theme: theme,
-                        monospaced: true
-                    )
+                VStack(alignment: .leading, spacing: 5) {
+                    StyledField(label: L10n.t("commands.command"), theme: theme) {
+                        StyledTextField(
+                            placeholder: L10n.t("commands.commandOptionalPlaceholder"),
+                            text: Binding(
+                                get: { entry.command ?? "" },
+                                set: { binding.wrappedValue.command = $0 }
+                            ),
+                            theme: theme,
+                            monospaced: true
+                        )
+                    }
+                    TemplateVariablesBar(variables: ["{{query}}", "{{rawQuery}}"], theme: theme) { token in
+                        binding.wrappedValue.command = (binding.wrappedValue.command ?? "") + token
+                    }
                 }
-                StyledField(label: L10n.t("commands.value"), theme: theme) {
-                    StyledTextArea(
-                        text: Binding(
-                            get: { entry.value ?? "" },
-                            set: { binding.wrappedValue.value = $0 }
-                        ),
-                        theme: theme
-                    )
+                VStack(alignment: .leading, spacing: 5) {
+                    StyledField(label: L10n.t("commands.value"), theme: theme) {
+                        StyledTextArea(
+                            text: Binding(
+                                get: { entry.value ?? "" },
+                                set: { binding.wrappedValue.value = $0 }
+                            ),
+                            theme: theme
+                        )
+                    }
+                    TemplateVariablesBar(variables: ["{{CommandValue}}", "{{query}}", "{{rawQuery}}"], theme: theme) { token in
+                        binding.wrappedValue.value = (binding.wrappedValue.value ?? "") + token
+                    }
                 }
                 HStack(alignment: .bottom, spacing: 12) {
                     StyledField(label: L10n.t("commands.autoUpdateInterval"), theme: theme) {
@@ -1352,14 +1430,19 @@ private struct CommandsSettingsView: View {
             }
 
             if entry.action == .executeCommand {
-                StyledField(label: L10n.t("commands.command"), theme: theme) {
-                    StyledTextArea(
-                        text: Binding(
-                            get: { entry.command ?? "" },
-                            set: { binding.wrappedValue.command = $0 }
-                        ),
-                        theme: theme
-                    )
+                VStack(alignment: .leading, spacing: 5) {
+                    StyledField(label: L10n.t("commands.command"), theme: theme) {
+                        StyledTextArea(
+                            text: Binding(
+                                get: { entry.command ?? "" },
+                                set: { binding.wrappedValue.command = $0 }
+                            ),
+                            theme: theme
+                        )
+                    }
+                    TemplateVariablesBar(variables: ["{{query}}", "{{rawQuery}}"], theme: theme) { token in
+                        binding.wrappedValue.command = (binding.wrappedValue.command ?? "") + token
+                    }
                 }
             }
         }
@@ -1392,6 +1475,41 @@ private struct CommandsSettingsView: View {
         guard commands.indices.contains(selectedIndex) else { return }
         draft.quickCommand?.commands?.remove(at: selectedIndex)
         selectedIndex = max(0, min(selectedIndex, (draft.quickCommand?.commands?.count ?? 1) - 1))
+    }
+}
+
+// MARK: - Template Variables Bar
+
+private struct TemplateVariablesBar: View {
+    let variables: [String]
+    let theme: TideTheme
+    let onInsert: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(L10n.t("commands.templateHint"))
+                .font(theme.font(size: 11))
+                .foregroundColor(theme.appMuted)
+            ForEach(variables, id: \.self) { token in
+                Button {
+                    onInsert(token)
+                } label: {
+                    Text(token)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundColor(theme.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(theme.accent.opacity(0.12))
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointerCursor()
+            }
+            Spacer(minLength: 0)
+        }
     }
 }
 

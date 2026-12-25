@@ -72,6 +72,8 @@ enum LocaleZHHans {
         "sidebar.expand": "展开侧边栏",
         "header.reloadTooltip": "重新加载配置 (⌘R)",
         "status.footer": "原生 Swift · 已开启备份",
+        "sidebar.copyConfigTooltip": "点击复制配置文件路径",
+        "sidebar.configCopied": "已复制路径：%@",
 
         // Unsaved changes dialog
         "unsaved.title": "有未保存的更改",
@@ -84,6 +86,9 @@ enum LocaleZHHans {
         "general.icon": "图标",
         "general.iconAdvancedTooltip": "图标高级设置（尺寸、颜色）",
         "general.importIconTooltip": "导入新图标",
+        "iconPicker.builtIn": "内置",
+        "iconPicker.local": "本地",
+        "iconPicker.emptyLocal": "暂未上传本地图标。",
         "general.localIcons": "本地图标",
         "general.localIconsCount": "已导入 %d 个文件",
         "general.pasteImage": "粘贴图片",
@@ -127,6 +132,7 @@ enum LocaleZHHans {
         "commands.autoUpdateInterval": "自动刷新间隔 (ms)",
         "commands.intervalPlaceholder": "0（关闭）",
         "commands.countdownStyle": "倒计时样式",
+        "commands.templateHint": "可用变量（点击追加）：",
 
         // Applications
         "apps.summary": "%d 个应用 · %d 个已屏蔽",

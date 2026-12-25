@@ -72,6 +72,8 @@ enum LocaleEN {
         "sidebar.expand": "Expand sidebar",
         "header.reloadTooltip": "Reload configuration (⌘R)",
         "status.footer": "Native Swift · Backup ready",
+        "sidebar.copyConfigTooltip": "Click to copy config path",
+        "sidebar.configCopied": "Copied path: %@",
 
         // Unsaved changes dialog
         "unsaved.title": "You have unsaved changes",
@@ -84,6 +86,9 @@ enum LocaleEN {
         "general.icon": "Icon",
         "general.iconAdvancedTooltip": "Icon advanced settings (size, color)",
         "general.importIconTooltip": "Import new icon",
+        "iconPicker.builtIn": "Built-in",
+        "iconPicker.local": "Local",
+        "iconPicker.emptyLocal": "No local icons uploaded yet.",
         "general.localIcons": "Local Icons",
         "general.localIconsCount": "%d imported file(s)",
         "general.pasteImage": "Paste Image",
@@ -127,6 +132,7 @@ enum LocaleEN {
         "commands.autoUpdateInterval": "Auto update interval (ms)",
         "commands.intervalPlaceholder": "0 (disabled)",
         "commands.countdownStyle": "Countdown style",
+        "commands.templateHint": "Available variables (click to append):",
 
         // Applications
         "apps.summary": "%d apps · %d blocked",

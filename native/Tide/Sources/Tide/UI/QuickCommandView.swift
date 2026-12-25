@@ -444,7 +444,7 @@ struct QuickCommandView: View {
         case .application(let app):
             HighlightedLabel(text: app.name, ranges: app.matchRanges, baseColor: textColor, matchColor: matchColor, font: font)
         case .command(let cmd, let match):
-            let display = controller.displayLabel(for: cmd)
+            let display = applyDisplayTemplate(controller.displayLabel(for: cmd), query: resolvedQuery(for: cmd))
             let nameRanges = (match?.field == .name) ? (match?.ranges ?? []) : []
             let labelRanges = (match?.field == .label) ? (match?.ranges ?? []) : []
             if display.isEmpty {
@@ -464,7 +464,8 @@ struct QuickCommandView: View {
         let font = theme.font(size: 11, weight: .regular)
         if case .command(let cmd, let match) = item,
            case .alias(let idx) = match?.field,
-           let aliases = cmd.aliases, idx < aliases.count
+           let aliases = cmd.aliases, idx < aliases.count,
+           !aliases[idx].contains("*")
         {
             HStack(spacing: 0) {
                 Text(L10n.t("qc.aliasPrefix")).font(font).foregroundColor(mutedColor)
@@ -484,6 +485,23 @@ struct QuickCommandView: View {
         }
     }
 
+    private func resolvedQuery(for command: QuickCommandEntry) -> String {
+        let raw = state.input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty,
+              let explicit = CommandMatcher.findExplicitCommand(input: raw, in: [command])
+        else { return "" }
+        return String(raw.dropFirst(explicit.identifier.count)).trimmingCharacters(in: .whitespaces)
+    }
+
+    private func applyDisplayTemplate(_ text: String, query: String) -> String {
+        guard !query.isEmpty else { return text }
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        return text
+            .replacingOccurrences(of: "{{encodedQuery}}", with: encoded)
+            .replacingOccurrences(of: "{{rawQuery}}", with: query)
+            .replacingOccurrences(of: "{{query}}", with: query)
+    }
+
     private func rowSubtitle(item: QuickCommandRowItem) -> String? {
         switch item {
         case .calculator(let calc):
@@ -491,11 +509,11 @@ struct QuickCommandView: View {
         case .application(let app):
             return app.path
         case .command(let cmd, let match):
-            if case .alias(let idx) = match?.field, let aliases = cmd.aliases, idx < aliases.count {
+            if case .alias(let idx) = match?.field, let aliases = cmd.aliases, idx < aliases.count, !aliases[idx].contains("*") {
                 return "Alias: \(aliases[idx])"
             }
             if let desc = cmd.description, !desc.isEmpty {
-                return desc
+                return applyDisplayTemplate(desc, query: resolvedQuery(for: cmd))
             }
             return nil
         }
