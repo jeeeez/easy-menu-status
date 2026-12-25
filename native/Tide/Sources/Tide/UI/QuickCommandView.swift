@@ -83,6 +83,7 @@ struct HighlightedLabel: View {
 struct QuickCommandView: View {
     @ObservedObject var controller: AppController
     @ObservedObject var state: QuickCommandViewState
+    @ObservedObject private var i18n = LocalizationManager.shared
     @FocusState private var isInputFocused: Bool
     @State private var eventMonitor: Any?
     @State private var cachedItems: [QuickCommandRowItem] = []
@@ -225,7 +226,7 @@ struct QuickCommandView: View {
             TextField(
                 "",
                 text: $state.input,
-                prompt: Text("Search or run a command")
+                prompt: Text(L10n.t("qc.placeholder"))
                     .font(theme.font(size: theme.inputFontSize, weight: theme.inputFontWeight, italic: theme.italicActions))
                     .foregroundColor(theme.inputPlaceholder)
             )
@@ -274,6 +275,7 @@ struct QuickCommandView: View {
                     .onTapGesture {
                         activateItem(item)
                     }
+                    .pointerCursor()
             }
             Spacer(minLength: 0)
         }
@@ -465,7 +467,7 @@ struct QuickCommandView: View {
            let aliases = cmd.aliases, idx < aliases.count
         {
             HStack(spacing: 0) {
-                Text("Alias: ").font(font).foregroundColor(mutedColor)
+                Text(L10n.t("qc.aliasPrefix")).font(font).foregroundColor(mutedColor)
                 HighlightedLabel(
                     text: aliases[idx],
                     ranges: match?.ranges ?? [],
@@ -501,8 +503,8 @@ struct QuickCommandView: View {
 
     private func rowActionLabel(item: QuickCommandRowItem) -> String {
         switch item {
-        case .calculator: return "Copy"
-        case .application: return "Open"
+        case .calculator: return L10n.t("action.copy")
+        case .application: return L10n.t("action.open")
         case .command(let cmd, _): return cmd.action.shortActionLabel
         }
     }
@@ -599,7 +601,7 @@ struct QuickCommandView: View {
                     query = String(raw.dropFirst(explicit.identifier.count)).trimmingCharacters(in: .whitespaces)
                     if query.isEmpty {
                         state.input = "\(cmd.name) "
-                        state.error = "Type input for \(cmd.label ?? cmd.name)"
+                        state.error = L10n.f("qc.typeInput", cmd.label ?? cmd.name)
                         return
                     }
                 } else if raw.isEmpty || shouldCompleteCommandInput(raw, for: cmd) {

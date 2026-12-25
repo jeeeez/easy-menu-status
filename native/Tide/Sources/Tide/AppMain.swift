@@ -13,6 +13,8 @@ enum TideMain {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Speed up native macOS tooltips from ~1500ms to 180ms app-wide.
+        UserDefaults.standard.set(180, forKey: "NSInitialToolTipDelay")
         installMainMenu()
         Task { @MainActor in
             AppController.shared.start()

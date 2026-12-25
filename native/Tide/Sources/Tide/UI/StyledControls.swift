@@ -1,4 +1,87 @@
+import AppKit
 import SwiftUI
+
+// MARK: - Pointer Cursor Helper
+
+private final class PointerTrackingNSView: NSView {
+    var cursorEnabled = true {
+        didSet {
+            if !cursorEnabled {
+                window?.invalidateCursorRects(for: self)
+            }
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas {
+            removeTrackingArea(area)
+        }
+        let options: NSTrackingArea.Options = [
+            .cursorUpdate,
+            .mouseEnteredAndExited,
+            .activeAlways,
+            .inVisibleRect,
+        ]
+        addTrackingArea(NSTrackingArea(rect: bounds, options: options, owner: self, userInfo: nil))
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if cursorEnabled {
+            NSCursor.pointingHand.set()
+        } else {
+            super.cursorUpdate(with: event)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if cursorEnabled {
+            NSCursor.pointingHand.set()
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if cursorEnabled {
+            NSCursor.arrow.set()
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}
+
+private struct PointerTrackingRepresentable: NSViewRepresentable {
+    let enabled: Bool
+
+    func makeNSView(context: Context) -> PointerTrackingNSView {
+        let view = PointerTrackingNSView()
+        view.cursorEnabled = enabled
+        return view
+    }
+
+    func updateNSView(_ nsView: PointerTrackingNSView, context: Context) {
+        nsView.cursorEnabled = enabled
+    }
+}
+
+private struct PointerCursorModifier: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                PointerTrackingRepresentable(enabled: enabled)
+                    .allowsHitTesting(false)
+            )
+    }
+}
+
+extension View {
+    func pointerCursor(enabled: Bool = true) -> some View {
+        modifier(PointerCursorModifier(enabled: enabled))
+    }
+}
 
 // MARK: - Field Label Wrapper
 
@@ -219,6 +302,7 @@ struct StyledSelect<Value: Hashable>: View {
         .onHover { hovering in
             isHovered = hovering
         }
+        .pointerCursor()
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ScrollView {
@@ -282,6 +366,7 @@ private struct StyledSelectOptionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .pointerCursor()
     }
 }
 
@@ -310,6 +395,7 @@ struct StyledSwitch: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pointerCursor()
         .accessibilityLabel(isOn ? "On" : "Off")
     }
 }
@@ -418,6 +504,7 @@ struct StyledButton: View {
         .buttonStyle(.plain)
         .disabled(isDisabled)
         .onHover { isHovered = $0 }
+        .pointerCursor(enabled: !isDisabled)
     }
 }
 
@@ -463,6 +550,7 @@ struct StyledIconButton: View {
         .disabled(isDisabled)
         .help(helpText ?? "")
         .onHover { isHovered = $0 }
+        .pointerCursor(enabled: !isDisabled)
     }
 }
 
@@ -493,6 +581,7 @@ struct StyledSegmentedControl<Value: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .pointerCursor()
             }
         }
         .padding(3)

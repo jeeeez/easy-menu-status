@@ -81,6 +81,7 @@ final class AppController: ObservableObject {
     }
 
     private func applySideEffects() {
+        LocalizationManager.shared.setLanguage(AppLanguage.resolve(config.language))
         updateStatusItem()
         updateShortcut()
         NSApp.appearance = currentTheme.nsAppearance
@@ -98,20 +99,25 @@ final class AppController: ObservableObject {
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let menu = NSMenu()
-        let settingsItem = NSMenuItem(title: "Settings", action: #selector(openSettingsFromMenu), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-        menu.addItem(NSMenuItem.separator())
-        let quitItem = NSMenuItem(title: "Quit", action: #selector(quitFromMenu), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-        item.menu = menu
         self.statusItem = item
         updateStatusItem()
     }
 
+    private func rebuildStatusMenu() {
+        guard let item = statusItem else { return }
+        let menu = NSMenu()
+        let settingsItem = NSMenuItem(title: L10n.t("menu.settings"), action: #selector(openSettingsFromMenu), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+        menu.addItem(NSMenuItem.separator())
+        let quitItem = NSMenuItem(title: L10n.t("menu.quit"), action: #selector(quitFromMenu), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+        item.menu = menu
+    }
+
     private func updateStatusItem() {
+        rebuildStatusMenu()
         guard let button = statusItem?.button else { return }
         if let iconCfg = config.icon?.normalized, !iconCfg.name.trimmingCharacters(in: .whitespaces).isEmpty {
             let size = NSSize(width: max(12, iconCfg.width ?? 16), height: max(12, iconCfg.height ?? 16))

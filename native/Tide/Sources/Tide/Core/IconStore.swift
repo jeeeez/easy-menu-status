@@ -33,7 +33,24 @@ extension NSColor {
 }
 
 enum IconStore {
-    static let builtInNames = ["cat", "flame", "snowflake", "figure.run.circle.fill"]
+    static let builtInNames = [
+        "cat",
+        "flame",
+        "snowflake",
+        "figure.run.circle.fill",
+        "wave",
+        "anchor",
+        "compass",
+        "bolt",
+        "sparkle",
+        "terminal",
+        "command",
+        "moon",
+        "sun",
+        "leaf",
+        "coffee",
+        "orbit",
+    ]
 
     static var persistentDir: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!

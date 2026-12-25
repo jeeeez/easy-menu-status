@@ -14,21 +14,21 @@ enum QuickCommandAction: String, CaseIterable, Codable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .browserWindow: return "Browser Window"
-        case .copyValue: return "Copy Value"
-        case .executeCommand: return "Execute Command"
-        case .openInBrowser: return "Open in Browser"
-        case .openSettings: return "Open Settings"
-        case .quitApp: return "Quit App"
+        case .browserWindow: return L10n.t("action.browserWindow")
+        case .copyValue: return L10n.t("action.copyValue")
+        case .executeCommand: return L10n.t("action.executeCommand")
+        case .openInBrowser: return L10n.t("action.openInBrowser")
+        case .openSettings: return L10n.t("action.openSettings")
+        case .quitApp: return L10n.t("action.quitApp")
         }
     }
 
     var shortActionLabel: String {
         switch self {
-        case .browserWindow, .openInBrowser, .openSettings: return "Open"
-        case .copyValue: return "Copy"
-        case .executeCommand: return "Run"
-        case .quitApp: return "Quit"
+        case .browserWindow, .openInBrowser, .openSettings: return L10n.t("action.open")
+        case .copyValue: return L10n.t("action.copy")
+        case .executeCommand: return L10n.t("action.run")
+        case .quitApp: return L10n.t("action.quit")
         }
     }
 }
@@ -43,10 +43,10 @@ enum CountdownStyle: String, CaseIterable, Codable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .number: return "Number"
-        case .backgroundFill: return "Background fill"
-        case .borderMarquee: return "Border marquee (Color)"
-        case .bottomBar: return "Bottom progress bar"
+        case .number: return L10n.t("countdown.number")
+        case .backgroundFill: return L10n.t("countdown.backgroundFill")
+        case .borderMarquee: return L10n.t("countdown.borderMarquee")
+        case .bottomBar: return L10n.t("countdown.bottomBar")
         }
     }
 }
@@ -403,17 +403,20 @@ struct TideConfig: Codable, Equatable {
     var icon: TrayIconValue?
     var title: String?
     var description: String?
+    var language: String?
     var quickCommand: QuickCommandConfig?
 
     init(
         icon: TrayIconValue? = nil,
         title: String? = "Tide",
         description: String? = "",
+        language: String? = AppLanguage.en.rawValue,
         quickCommand: QuickCommandConfig? = QuickCommandConfig()
     ) {
         self.icon = icon
         self.title = title
         self.description = description
+        self.language = language
         self.quickCommand = quickCommand
     }
 

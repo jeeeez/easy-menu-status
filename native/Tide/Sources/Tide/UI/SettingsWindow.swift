@@ -11,6 +11,16 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var localizedTitle: String {
+        switch self {
+        case .general: return L10n.t("nav.general")
+        case .quickCommand: return L10n.t("nav.commands")
+        case .applications: return L10n.t("nav.applications")
+        case .openInBrowser: return L10n.t("nav.browsers")
+        case .preferences: return L10n.t("nav.preferences")
+        }
+    }
+
     var symbol: String {
         switch self {
         case .general: return "app.badge"
@@ -69,12 +79,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         guard bridge.isDirty else { return true }
 
         let alert = NSAlert()
-        alert.messageText = "You have unsaved changes"
-        alert.informativeText = "Do you want to save your changes before closing Tide Settings?"
+        alert.messageText = L10n.t("unsaved.title")
+        alert.informativeText = L10n.t("unsaved.message")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Discard Changes")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L10n.t("common.save"))
+        alert.addButton(withTitle: L10n.t("unsaved.discard"))
+        alert.addButton(withTitle: L10n.t("common.cancel"))
 
         let response = alert.runModal()
         switch response {
@@ -114,6 +124,7 @@ final class SettingsDraftBridge {
 struct SettingsRootView: View {
     let controller: AppController
     let bridge: SettingsDraftBridge
+    @ObservedObject private var i18n = LocalizationManager.shared
     @State private var section: SettingsSection = .general
     @State private var draft: TideConfig = TideConfig()
     @State private var savedConfig: TideConfig = TideConfig()
@@ -186,7 +197,7 @@ struct SettingsRootView: View {
                 try controller.saveConfig(draft)
                 savedConfig = controller.config
                 draft = controller.config
-                statusMessage = "Saved"
+                statusMessage = L10n.t("common.saved")
                 isError = false
                 bridge.isDirty = false
                 return true
@@ -232,13 +243,14 @@ struct SettingsRootView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")
+            .pointerCursor()
+            .help(isSidebarCollapsed ? L10n.t("sidebar.expand") : L10n.t("sidebar.collapse"))
             .padding(.top, 8)
             .padding(.bottom, 10)
 
             ForEach(SettingsSection.allCases) { item in
                 SidebarNavButton(
-                    title: item.rawValue,
+                    title: item.localizedTitle,
                     systemImage: item.symbol,
                     isSelected: section == item,
                     isCollapsed: isSidebarCollapsed,
@@ -317,9 +329,9 @@ struct SettingsRootView: View {
     private var header: some View {
         HStack(spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(section.rawValue)
+                Text(section.localizedTitle)
                     .font(theme.font(size: 19, weight: .semibold))
-                Text(isDirty ? "Unsaved changes" : "Up to date")
+                Text(isDirty ? L10n.t("common.unsavedChanges") : L10n.t("common.upToDate"))
                     .font(theme.font(size: 12))
                     .foregroundColor(isDirty ? theme.accent : theme.appMuted)
             }
@@ -329,17 +341,17 @@ struct SettingsRootView: View {
                     systemImage: "arrow.clockwise",
                     theme: theme,
                     size: 32,
-                    helpText: "Reload configuration (⌘R)"
+                    helpText: L10n.t("header.reloadTooltip")
                 ) {
                     controller.loadConfig()
                     draft = controller.config
-                    statusMessage = "Reloaded"
+                    statusMessage = L10n.t("common.reloaded")
                     isError = false
                 }
                 .keyboardShortcut("r", modifiers: .command)
 
                 StyledButton(
-                    title: "Save",
+                    title: L10n.t("common.save"),
                     systemImage: "square.and.arrow.down",
                     variant: .primary,
                     theme: theme,
@@ -362,7 +374,7 @@ struct SettingsRootView: View {
                 .font(.system(size: 11))
                 .foregroundColor(isError ? theme.danger : theme.appMuted)
             Spacer()
-            Text("Native Swift · Backup ready")
+            Text(L10n.t("status.footer"))
                 .font(.system(size: 11))
                 .foregroundColor(theme.appMuted)
         }
@@ -375,7 +387,7 @@ struct SettingsRootView: View {
         do {
             try controller.saveConfig(draft)
             draft = controller.config
-            statusMessage = "Saved"
+            statusMessage = L10n.t("common.saved")
             isError = false
         } catch {
             statusMessage = error.localizedDescription
@@ -430,6 +442,7 @@ private struct SidebarNavButton: View {
         .buttonStyle(.plain)
         .help(isCollapsed ? title : "")
         .onHover { isHovered = $0 }
+        .pointerCursor()
     }
 }
 
@@ -466,7 +479,7 @@ private struct IconPickerField: View {
     }
 
     private func displayLabel(for name: String) -> String {
-        if name.isEmpty { return "None" }
+        if name.isEmpty { return L10n.t("common.none") }
         if !IconStore.builtInNames.contains(name) && !localIcons.contains(name) {
             return "\(name) (Custom)"
         }
@@ -513,6 +526,7 @@ private struct IconPickerField: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { isHovered = $0 }
+                .pointerCursor()
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
@@ -538,7 +552,7 @@ private struct IconPickerField: View {
                     systemImage: "plus",
                     theme: theme,
                     size: 34,
-                    helpText: "Import new icon"
+                    helpText: L10n.t("general.importIconTooltip")
                 ) {
                     let panel = NSOpenPanel()
                     panel.allowedContentTypes = [.image]
@@ -615,6 +629,7 @@ private struct IconPickerOptionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .pointerCursor()
     }
 }
 
@@ -628,16 +643,17 @@ private struct GeneralSettingsView: View {
     @State private var iconError = false
     @State private var hasClipboardImage = false
     @State private var lastChangeCount = -1
+    @State private var showIconSettingsSheet = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("General")
+                Text(L10n.t("nav.general"))
                     .font(theme.font(size: 14, weight: .semibold))
 
-                StyledField(label: "Description", theme: theme) {
+                StyledField(label: L10n.t("general.description"), theme: theme) {
                     StyledTextField(
-                        placeholder: "Command launcher",
+                        placeholder: L10n.t("general.descriptionPlaceholder"),
                         text: Binding(
                             get: { draft.description ?? "" },
                             set: { draft.description = $0 }
@@ -648,9 +664,9 @@ private struct GeneralSettingsView: View {
 
                 Rectangle().fill(theme.appBorder.opacity(0.7)).frame(height: 1)
 
-                HStack(alignment: .bottom, spacing: 12) {
+                HStack(alignment: .bottom, spacing: 8) {
                     IconPickerField(
-                        label: "Icon",
+                        label: L10n.t("general.icon"),
                         iconName: Binding(
                             get: { draft.icon?.normalized.name ?? "" },
                             set: { val in
@@ -667,92 +683,13 @@ private struct GeneralSettingsView: View {
                         iconError = isErr
                     }
 
-                    StyledField(label: "Width", theme: theme) {
-                        StyledNumberField(
-                            placeholder: "16",
-                            value: Binding(
-                                get: { Int(draft.icon?.normalized.width ?? 16) },
-                                set: { val in
-                                    var cfg = draft.icon?.normalized ?? TrayIconConfig()
-                                    cfg.width = Double(max(8, val ?? 16))
-                                    draft.icon = .object(cfg)
-                                }
-                            ),
-                            theme: theme,
-                            minValue: 8
-                        )
-                        .frame(width: 84)
-                    }
-
-                    StyledField(label: "Height", theme: theme) {
-                        StyledNumberField(
-                            placeholder: "16",
-                            value: Binding(
-                                get: { Int(draft.icon?.normalized.height ?? 16) },
-                                set: { val in
-                                    var cfg = draft.icon?.normalized ?? TrayIconConfig()
-                                    cfg.height = Double(max(8, val ?? 16))
-                                    draft.icon = .object(cfg)
-                                }
-                            ),
-                            theme: theme,
-                            minValue: 8
-                        )
-                        .frame(width: 84)
-                    }
-                }
-
-                if IconStore.isBuiltInIcon(draft.icon?.normalized.name) {
-                    let customHex = draft.icon?.normalized.color
-                    HStack(alignment: .bottom, spacing: 10) {
-                        StyledField(label: "Icon Color (optional, defaults to theme accent)", theme: theme) {
-                            HStack(spacing: 8) {
-                                ColorPicker(
-                                    "",
-                                    selection: Binding(
-                                        get: {
-                                            if let ns = NSColor.fromHex(customHex) {
-                                                return Color(nsColor: ns)
-                                            }
-                                            return theme.accent
-                                        },
-                                        set: { newColor in
-                                            var cfg = draft.icon?.normalized ?? TrayIconConfig()
-                                            cfg.color = NSColor(newColor).hexString
-                                            draft.icon = .object(cfg)
-                                        }
-                                    ),
-                                    supportsOpacity: false
-                                )
-                                .labelsHidden()
-                                .frame(width: 34, height: 34)
-
-                                StyledTextField(
-                                    placeholder: "Auto (\(theme.accentNSColor.hexString))",
-                                    text: Binding(
-                                        get: { draft.icon?.normalized.color ?? "" },
-                                        set: { val in
-                                            var cfg = draft.icon?.normalized ?? TrayIconConfig()
-                                            let trimmed = val.trimmingCharacters(in: .whitespaces)
-                                            cfg.color = trimmed.isEmpty ? nil : trimmed
-                                            draft.icon = .object(cfg)
-                                        }
-                                    ),
-                                    theme: theme,
-                                    monospaced: true
-                                )
-                                .frame(width: 170)
-
-                                if customHex != nil && !customHex!.isEmpty {
-                                    StyledButton(title: "Reset", theme: theme, height: 34) {
-                                        var cfg = draft.icon?.normalized ?? TrayIconConfig()
-                                        cfg.color = nil
-                                        draft.icon = .object(cfg)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer()
+                    StyledIconButton(
+                        systemImage: "slider.horizontal.3",
+                        theme: theme,
+                        size: 34,
+                        helpText: L10n.t("general.iconAdvancedTooltip")
+                    ) {
+                        showIconSettingsSheet = true
                     }
                 }
 
@@ -761,15 +698,15 @@ private struct GeneralSettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Local Icons")
+                            Text(L10n.t("general.localIcons"))
                                 .font(theme.font(size: 13, weight: .semibold))
-                            Text("\(localIcons.count) imported file\(localIcons.count == 1 ? "" : "s")")
+                            Text(L10n.f("general.localIconsCount", localIcons.count))
                                 .font(theme.font(size: 11.5))
                                 .foregroundColor(theme.appMuted)
                         }
                         Spacer()
                         StyledButton(
-                            title: "Paste Image",
+                            title: L10n.t("general.pasteImage"),
                             systemImage: "doc.on.clipboard",
                             theme: theme,
                             height: 30,
@@ -777,7 +714,7 @@ private struct GeneralSettingsView: View {
                         ) {
                             pasteImage()
                         }
-                        StyledButton(title: "Import File…", systemImage: "square.and.arrow.down", theme: theme, height: 30) {
+                        StyledButton(title: L10n.t("general.importFile"), systemImage: "square.and.arrow.down", theme: theme, height: 30) {
                             importFile()
                         }
                     }
@@ -790,7 +727,7 @@ private struct GeneralSettingsView: View {
 
                     VStack(spacing: 0) {
                         if localIcons.isEmpty {
-                            Text("No local icons imported yet.")
+                            Text(L10n.t("general.noLocalIcons"))
                                 .font(theme.font(size: 12.5))
                                 .foregroundColor(theme.appMuted)
                                 .frame(maxWidth: .infinity)
@@ -813,13 +750,13 @@ private struct GeneralSettingsView: View {
                                         .font(theme.font(size: 12.5))
                                         .lineLimit(1)
                                     Spacer()
-                                    StyledButton(title: "Reveal", theme: theme, height: 26) {
+                                    StyledButton(title: L10n.t("common.reveal"), theme: theme, height: 26) {
                                         IconStore.revealInFinder(name)
                                     }
-                                    StyledButton(title: "Rename", theme: theme, height: 26) {
+                                    StyledButton(title: L10n.t("common.rename"), theme: theme, height: 26) {
                                         renameIcon(name)
                                     }
-                                    StyledButton(title: "Delete", variant: .danger, theme: theme, height: 26) {
+                                    StyledButton(title: L10n.t("common.delete"), variant: .danger, theme: theme, height: 26) {
                                         deleteIcon(name)
                                     }
                                 }
@@ -853,6 +790,17 @@ private struct GeneralSettingsView: View {
         }
         .onReceive(Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()) { _ in
             refreshClipboardState()
+        }
+        .sheet(isPresented: $showIconSettingsSheet) {
+            TrayIconAdvancedSheet(
+                initialConfig: draft.icon?.normalized ?? TrayIconConfig(),
+                theme: theme,
+                onCancel: { showIconSettingsSheet = false },
+                onApply: { updated in
+                    draft.icon = .object(updated)
+                    showIconSettingsSheet = false
+                }
+            )
         }
     }
 
@@ -978,6 +926,128 @@ private struct GeneralSettingsView: View {
     }
 }
 
+private struct TrayIconAdvancedSheet: View {
+    let initialConfig: TrayIconConfig
+    let theme: TideTheme
+    let onCancel: () -> Void
+    let onApply: (TrayIconConfig) -> Void
+
+    @State private var width: Int? = 16
+    @State private var height: Int? = 16
+    @State private var colorText = ""
+
+    private var isBuiltIn: Bool {
+        IconStore.isBuiltInIcon(initialConfig.name)
+    }
+
+    private var effectiveTint: NSColor {
+        NSColor.fromHex(colorText) ?? theme.accentNSColor
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(L10n.t("iconSettings.title"))
+                .font(theme.font(size: 16, weight: .semibold))
+                .foregroundColor(theme.appText)
+
+            // Live preview
+            HStack {
+                Spacer()
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(theme.appSidebar)
+                        .frame(width: 96, height: 72)
+                    if !initialConfig.name.isEmpty,
+                       let img = IconStore.loadIcon(
+                           named: initialConfig.name,
+                           size: NSSize(width: max(12, width ?? 16) * 2, height: max(12, height ?? 16) * 2),
+                           tintColor: effectiveTint
+                       )
+                    {
+                        Image(nsImage: img)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: CGFloat(max(8, min(56, width ?? 16))), height: CGFloat(max(8, min(56, height ?? 16))))
+                    } else {
+                        Image(systemName: "photo")
+                            .font(.system(size: 20))
+                            .foregroundColor(theme.appMuted)
+                    }
+                }
+                Spacer()
+            }
+
+            HStack(spacing: 12) {
+                StyledField(label: L10n.t("iconSettings.width"), theme: theme) {
+                    StyledNumberField(placeholder: "16", value: $width, theme: theme, minValue: 8)
+                }
+                StyledField(label: L10n.t("iconSettings.height"), theme: theme) {
+                    StyledNumberField(placeholder: "16", value: $height, theme: theme, minValue: 8)
+                }
+            }
+
+            if isBuiltIn {
+                VStack(alignment: .leading, spacing: 5) {
+                    StyledField(label: L10n.t("iconSettings.color"), theme: theme) {
+                        HStack(spacing: 8) {
+                            ColorPicker(
+                                "",
+                                selection: Binding(
+                                    get: { Color(nsColor: effectiveTint) },
+                                    set: { colorText = NSColor($0).hexString }
+                                ),
+                                supportsOpacity: false
+                            )
+                            .labelsHidden()
+                            .frame(width: 34, height: 34)
+
+                            StyledTextField(
+                                placeholder: "Auto (\(theme.accentNSColor.hexString))",
+                                text: $colorText,
+                                theme: theme,
+                                monospaced: true
+                            )
+
+                            if !colorText.trimmingCharacters(in: .whitespaces).isEmpty {
+                                StyledButton(title: L10n.t("common.reset"), theme: theme, height: 34) {
+                                    colorText = ""
+                                }
+                            }
+                        }
+                    }
+                    Text(L10n.t("iconSettings.colorHint"))
+                        .font(theme.font(size: 11.5))
+                        .foregroundColor(theme.appMuted)
+                }
+            }
+
+            HStack {
+                Spacer()
+                StyledButton(title: L10n.t("common.cancel"), theme: theme, height: 32) {
+                    onCancel()
+                }
+                StyledButton(title: L10n.t("common.apply"), variant: .primary, theme: theme, height: 32) {
+                    var updated = initialConfig
+                    updated.width = Double(max(8, width ?? 16))
+                    updated.height = Double(max(8, height ?? 16))
+                    let trimmedColor = colorText.trimmingCharacters(in: .whitespaces)
+                    updated.color = trimmedColor.isEmpty ? nil : trimmedColor
+                    onApply(updated)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 400)
+        .background(theme.appSurface)
+        .onAppear {
+            width = Int(initialConfig.width ?? 16)
+            height = Int(initialConfig.height ?? 16)
+            colorText = initialConfig.color ?? ""
+        }
+    }
+}
+
 // MARK: - Commands
 
 private struct CommandsSettingsView: View {
@@ -998,7 +1068,7 @@ private struct CommandsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .bottom, spacing: 16) {
-                StyledField(label: "Shortcut", theme: theme) {
+                StyledField(label: L10n.t("commands.shortcut"), theme: theme) {
                     StyledTextField(
                         placeholder: "CommandOrControl+Space",
                         text: Binding(
@@ -1010,8 +1080,8 @@ private struct CommandsSettingsView: View {
                     )
                 }
 
-                StyledField(label: "Default command", theme: theme) {
-                    let options = [SelectOption(value: "", label: "Automatic")]
+                StyledField(label: L10n.t("commands.defaultCommand"), theme: theme) {
+                    let options = [SelectOption(value: "", label: L10n.t("common.automatic"))]
                         + commands.map { SelectOption(value: $0.name, label: $0.name.isEmpty ? "Untitled" : $0.name) }
                     StyledSelect(
                         selection: Binding(
@@ -1029,20 +1099,20 @@ private struct CommandsSettingsView: View {
                 VStack(spacing: 0) {
                     // Toolbar
                     HStack(spacing: 5) {
-                        StyledIconButton(systemImage: "plus", theme: theme, size: 28, helpText: "Add command") {
+                        StyledIconButton(systemImage: "plus", theme: theme, size: 28, helpText: L10n.t("commands.addTooltip")) {
                             addCommand()
                         }
                         Spacer()
-                        StyledIconButton(systemImage: "doc.on.doc", theme: theme, size: 28, isDisabled: !commands.indices.contains(selectedIndex), helpText: "Duplicate") {
+                        StyledIconButton(systemImage: "doc.on.doc", theme: theme, size: 28, isDisabled: !commands.indices.contains(selectedIndex), helpText: L10n.t("commands.duplicateTooltip")) {
                             duplicateCommand()
                         }
-                        StyledIconButton(systemImage: "chevron.up", theme: theme, size: 28, isDisabled: selectedIndex <= 0, helpText: "Move up") {
+                        StyledIconButton(systemImage: "chevron.up", theme: theme, size: 28, isDisabled: selectedIndex <= 0, helpText: L10n.t("commands.moveUpTooltip")) {
                             moveCommand(by: -1)
                         }
-                        StyledIconButton(systemImage: "chevron.down", theme: theme, size: 28, isDisabled: selectedIndex >= commands.count - 1, helpText: "Move down") {
+                        StyledIconButton(systemImage: "chevron.down", theme: theme, size: 28, isDisabled: selectedIndex >= commands.count - 1, helpText: L10n.t("commands.moveDownTooltip")) {
                             moveCommand(by: 1)
                         }
-                        StyledIconButton(systemImage: "trash", theme: theme, size: 28, isDanger: true, isDisabled: !commands.indices.contains(selectedIndex), helpText: "Delete") {
+                        StyledIconButton(systemImage: "trash", theme: theme, size: 28, isDanger: true, isDisabled: !commands.indices.contains(selectedIndex), helpText: L10n.t("commands.deleteTooltip")) {
                             deleteCommand()
                         }
                     }
@@ -1087,6 +1157,7 @@ private struct CommandsSettingsView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .pointerCursor()
                             }
                         }
                         .padding(6)
@@ -1105,7 +1176,7 @@ private struct CommandsSettingsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(theme.appSurface)
                 } else {
-                    Text("No commands")
+                    Text(L10n.t("commands.empty"))
                         .font(theme.font(size: 13))
                         .foregroundColor(theme.appMuted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1133,10 +1204,10 @@ private struct CommandsSettingsView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                StyledField(label: "Name", theme: theme) {
+                StyledField(label: L10n.t("commands.name"), theme: theme) {
                     StyledTextField(placeholder: "name", text: binding.name, theme: theme)
                 }
-                StyledField(label: "Label", theme: theme) {
+                StyledField(label: L10n.t("commands.label"), theme: theme) {
                     StyledTextField(
                         placeholder: "label",
                         text: Binding(
@@ -1149,7 +1220,7 @@ private struct CommandsSettingsView: View {
             }
 
             IconPickerField(
-                label: "Icon",
+                label: L10n.t("general.icon"),
                 iconName: Binding(
                     get: { entry.icon ?? "" },
                     set: { binding.wrappedValue.icon = $0.isEmpty ? nil : $0 }
@@ -1159,14 +1230,14 @@ private struct CommandsSettingsView: View {
             )
 
             HStack(spacing: 12) {
-                StyledField(label: "Action", theme: theme) {
+                StyledField(label: L10n.t("commands.action"), theme: theme) {
                     StyledSelect(
                         selection: binding.action,
                         options: QuickCommandAction.allCases.map { SelectOption(value: $0, label: $0.displayName) },
                         theme: theme
                     )
                 }
-                StyledField(label: "Aliases", theme: theme) {
+                StyledField(label: L10n.t("commands.aliases"), theme: theme) {
                     StyledTextField(
                         placeholder: "alias-one, alias-two",
                         text: Binding(
@@ -1180,7 +1251,7 @@ private struct CommandsSettingsView: View {
                 }
             }
 
-            StyledField(label: "Description", theme: theme) {
+            StyledField(label: L10n.t("general.description"), theme: theme) {
                 StyledTextField(
                     placeholder: "Description",
                     text: Binding(
@@ -1192,7 +1263,7 @@ private struct CommandsSettingsView: View {
             }
 
             StyledToggleRow(
-                label: "Requires input",
+                label: L10n.t("commands.requiresInput"),
                 isOn: Binding(
                     get: { entry.requiresInput ?? (entry.action == .openInBrowser) },
                     set: { binding.wrappedValue.requiresInput = $0 }
@@ -1202,7 +1273,7 @@ private struct CommandsSettingsView: View {
             )
 
             if entry.action == .openInBrowser || entry.action == .browserWindow {
-                StyledField(label: "URL", theme: theme) {
+                StyledField(label: L10n.t("commands.url"), theme: theme) {
                     StyledTextField(
                         placeholder: "https://example.com/{{query}}",
                         text: Binding(
@@ -1216,8 +1287,8 @@ private struct CommandsSettingsView: View {
             }
 
             if entry.action == .openInBrowser && !profiles.isEmpty {
-                StyledField(label: "Browser profile", theme: theme) {
-                    let options = [SelectOption(value: "", label: "Default (apply Open in Browser rules)")]
+                StyledField(label: L10n.t("commands.browserProfile"), theme: theme) {
+                    let options = [SelectOption(value: "", label: L10n.t("commands.browserProfileDefault"))]
                         + profiles.map { SelectOption(value: $0.id, label: $0.name) }
                     StyledSelect(
                         selection: Binding(
@@ -1231,9 +1302,9 @@ private struct CommandsSettingsView: View {
             }
 
             if entry.action == .copyValue {
-                StyledField(label: "Command", theme: theme) {
+                StyledField(label: L10n.t("commands.command"), theme: theme) {
                     StyledTextField(
-                        placeholder: "Optional shell command",
+                        placeholder: L10n.t("commands.commandOptionalPlaceholder"),
                         text: Binding(
                             get: { entry.command ?? "" },
                             set: { binding.wrappedValue.command = $0 }
@@ -1242,7 +1313,7 @@ private struct CommandsSettingsView: View {
                         monospaced: true
                     )
                 }
-                StyledField(label: "Value", theme: theme) {
+                StyledField(label: L10n.t("commands.value"), theme: theme) {
                     StyledTextArea(
                         text: Binding(
                             get: { entry.value ?? "" },
@@ -1252,9 +1323,9 @@ private struct CommandsSettingsView: View {
                     )
                 }
                 HStack(alignment: .bottom, spacing: 12) {
-                    StyledField(label: "Auto update interval (ms)", theme: theme) {
+                    StyledField(label: L10n.t("commands.autoUpdateInterval"), theme: theme) {
                         StyledNumberField(
-                            placeholder: "0 (disabled)",
+                            placeholder: L10n.t("commands.intervalPlaceholder"),
                             value: Binding(
                                 get: { entry.autoUpdateInterval },
                                 set: { binding.wrappedValue.autoUpdateInterval = $0 }
@@ -1264,8 +1335,8 @@ private struct CommandsSettingsView: View {
                         )
                     }
                     if (entry.autoUpdateInterval ?? 0) > 0 {
-                        StyledField(label: "Countdown style", theme: theme) {
-                            let options = [SelectOption(value: "", label: "Auto")]
+                        StyledField(label: L10n.t("commands.countdownStyle"), theme: theme) {
+                            let options = [SelectOption(value: "", label: L10n.t("common.auto"))]
                                 + CountdownStyle.allCases.map { SelectOption(value: $0.rawValue, label: $0.displayName) }
                             StyledSelect(
                                 selection: Binding(
@@ -1281,7 +1352,7 @@ private struct CommandsSettingsView: View {
             }
 
             if entry.action == .executeCommand {
-                StyledField(label: "Command", theme: theme) {
+                StyledField(label: L10n.t("commands.command"), theme: theme) {
                     StyledTextArea(
                         text: Binding(
                             get: { entry.command ?? "" },
@@ -1327,9 +1398,9 @@ private struct CommandsSettingsView: View {
 // MARK: - Applications
 
 private enum AppFilterMode: String, CaseIterable, Identifiable {
-    case all = "All"
-    case allowed = "Allowed"
-    case blocked = "Blocked"
+    case all = "all"
+    case allowed = "allowed"
+    case blocked = "blocked"
     var id: String { rawValue }
 }
 
@@ -1351,7 +1422,7 @@ private struct ApplicationsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Applications")
+                Text(L10n.t("nav.applications"))
                     .font(theme.font(size: 14, weight: .semibold))
                 Spacer()
                 if loading {
@@ -1359,12 +1430,12 @@ private struct ApplicationsSettingsView: View {
                         ProgressView()
                             .controlSize(.small)
                             .scaleEffect(0.75)
-                        Text("Loading…")
+                        Text(L10n.t("common.loading"))
                             .font(theme.font(size: 12))
                             .foregroundColor(theme.appMuted)
                     }
                 } else {
-                    Text("\(apps.count) apps · \(blockedPaths.count) blocked")
+                    Text(L10n.f("apps.summary", apps.count, blockedPaths.count))
                         .font(theme.font(size: 12))
                         .foregroundColor(theme.appMuted)
                 }
@@ -1378,7 +1449,7 @@ private struct ApplicationsSettingsView: View {
                     TextField(
                         "",
                         text: $query,
-                        prompt: Text("Filter installed applications...")
+                        prompt: Text(L10n.t("apps.filterPlaceholder"))
                             .font(theme.font(size: 13))
                             .foregroundColor(theme.appMuted.opacity(0.65))
                     )
@@ -1399,7 +1470,7 @@ private struct ApplicationsSettingsView: View {
 
                 StyledSegmentedControl(
                     selection: $filterMode,
-                    options: AppFilterMode.allCases.map { SelectOption(value: $0, label: $0.rawValue) },
+                    options: AppFilterMode.allCases.map { SelectOption(value: $0, label: L10n.t("common.\($0.rawValue)")) },
                     theme: theme
                 )
 
@@ -1416,7 +1487,7 @@ private struct ApplicationsSettingsView: View {
                                 .strokeBorder(theme.appBorder, lineWidth: 1)
                         )
                 } else {
-                    StyledIconButton(systemImage: "arrow.clockwise", theme: theme, size: 34, helpText: "Refresh applications") {
+                    StyledIconButton(systemImage: "arrow.clockwise", theme: theme, size: 34, helpText: L10n.t("apps.refreshTooltip")) {
                         Task { await reload(force: true) }
                     }
                 }
@@ -1428,14 +1499,14 @@ private struct ApplicationsSettingsView: View {
                         VStack(spacing: 10) {
                             ProgressView()
                                 .controlSize(.regular)
-                            Text("Loading applications…")
+                            Text(L10n.t("apps.loading"))
                                 .font(theme.font(size: 13))
                                 .foregroundColor(theme.appMuted)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 60)
                     } else if filteredApps.isEmpty {
-                        Text("No applications found")
+                        Text(L10n.t("apps.empty"))
                             .font(theme.font(size: 13))
                             .foregroundColor(theme.appMuted)
                             .frame(maxWidth: .infinity)
@@ -1553,7 +1624,7 @@ private struct ApplicationRowView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Text(blocked ? "Blocked" : "Allowed")
+            Text(blocked ? L10n.t("common.blocked") : L10n.t("common.allowed"))
                 .font(theme.font(size: 12, weight: .medium))
                 .foregroundColor(blocked ? theme.danger : theme.appMuted)
                 .frame(width: 52, alignment: .trailing)
@@ -1596,12 +1667,12 @@ private struct OpenInBrowserSettingsView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Browsers")
+                Text(L10n.t("nav.browsers"))
                     .font(theme.font(size: 14, weight: .semibold))
 
                 VStack(spacing: 0) {
                     StyledToggleRow(
-                        label: "Intercept system links",
+                        label: L10n.t("browsers.interceptLinks"),
                         isOn: Binding(
                             get: { oib.interceptSystemLinks ?? false },
                             set: { ensureOIB(); draft.quickCommand?.openInBrowser?.interceptSystemLinks = $0 }
@@ -1609,7 +1680,7 @@ private struct OpenInBrowserSettingsView: View {
                         theme: theme
                     )
                     StyledToggleRow(
-                        label: "Register as default browser",
+                        label: L10n.t("browsers.registerDefault"),
                         isOn: Binding(
                             get: { oib.registerAsDefaultBrowser ?? false },
                             set: { ensureOIB(); draft.quickCommand?.openInBrowser?.registerAsDefaultBrowser = $0 }
@@ -1619,8 +1690,8 @@ private struct OpenInBrowserSettingsView: View {
                     )
                 }
 
-                StyledField(label: "Default profile", theme: theme) {
-                    let options = [SelectOption(value: "", label: "Select profile")]
+                StyledField(label: L10n.t("browsers.defaultProfile"), theme: theme) {
+                    let options = [SelectOption(value: "", label: L10n.t("browsers.selectProfile"))]
                         + profiles.map { SelectOption(value: $0.id, label: $0.name) }
                     StyledSelect(
                         selection: Binding(
@@ -1636,10 +1707,10 @@ private struct OpenInBrowserSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Browser profiles")
+                        Text(L10n.t("browsers.profiles"))
                             .font(theme.font(size: 13, weight: .semibold))
                         Spacer()
-                        StyledButton(title: "Add Profile", systemImage: "plus", theme: theme, height: 28) {
+                        StyledButton(title: L10n.t("browsers.addProfile"), systemImage: "plus", theme: theme, height: 28) {
                             let newProfile = BrowserProfileConfig(
                                 id: nextProfileID(existing: profiles),
                                 name: "",
@@ -1652,7 +1723,7 @@ private struct OpenInBrowserSettingsView: View {
 
                     VStack(spacing: 0) {
                         if profiles.isEmpty {
-                            Text("No browser profiles configured yet.")
+                            Text(L10n.t("browsers.noProfiles"))
                                 .font(theme.font(size: 12.5))
                                 .foregroundColor(theme.appMuted)
                                 .frame(maxWidth: .infinity)
@@ -1692,10 +1763,10 @@ private struct OpenInBrowserSettingsView: View {
                                             .help(health.detailText ?? "")
                                     }
                                     Spacer()
-                                    StyledIconButton(systemImage: "pencil", theme: theme, size: 28, helpText: "Edit profile") {
+                                    StyledIconButton(systemImage: "pencil", theme: theme, size: 28, helpText: L10n.t("browsers.editProfileTooltip")) {
                                         editorState = BrowserProfileSheetState(index: idx, profile: profile)
                                     }
-                                    StyledIconButton(systemImage: "trash", theme: theme, size: 28, isDanger: true, helpText: "Delete profile") {
+                                    StyledIconButton(systemImage: "trash", theme: theme, size: 28, isDanger: true, helpText: L10n.t("browsers.deleteProfileTooltip")) {
                                         draft.quickCommand?.openInBrowser?.profiles?.remove(at: idx)
                                         refreshProfileHealth()
                                     }
@@ -1723,10 +1794,10 @@ private struct OpenInBrowserSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Domain profiles")
+                        Text(L10n.t("browsers.domainRules"))
                             .font(theme.font(size: 13, weight: .semibold))
                         Spacer()
-                        StyledIconButton(systemImage: "plus", theme: theme, size: 28, helpText: "Add domain rule") {
+                        StyledIconButton(systemImage: "plus", theme: theme, size: 28, helpText: L10n.t("browsers.addRuleTooltip")) {
                             ensureOIB()
                             if draft.quickCommand?.openInBrowser?.domainProfiles == nil {
                                 draft.quickCommand?.openInBrowser?.domainProfiles = []
@@ -1759,7 +1830,7 @@ private struct OpenInBrowserSettingsView: View {
                                 theme: theme
                             )
                             .frame(width: 190)
-                            StyledIconButton(systemImage: "trash", theme: theme, size: 34, isDanger: true) {
+                            StyledIconButton(systemImage: "trash", theme: theme, size: 34, isDanger: true, helpText: L10n.t("browsers.deleteRuleTooltip")) {
                                 draft.quickCommand?.openInBrowser?.domainProfiles?.remove(at: idx)
                             }
                         }
@@ -1855,7 +1926,7 @@ private struct BrowserProfileEditorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Text(isCreating ? "Add Browser Profile" : "Edit Browser Profile")
+                Text(isCreating ? L10n.t("browserSheet.addTitle") : L10n.t("browserSheet.editTitle"))
                     .font(theme.font(size: 16, weight: .semibold))
                     .foregroundColor(theme.appText)
                 Spacer()
@@ -1863,7 +1934,7 @@ private struct BrowserProfileEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
-                    StyledField(label: "Browser", theme: theme) {
+                    StyledField(label: L10n.t("browserSheet.browser"), theme: theme) {
                         Button {
                             isBrowserMenuOpen.toggle()
                         } label: {
@@ -1899,6 +1970,7 @@ private struct BrowserProfileEditorSheet: View {
                         }
                         .buttonStyle(.plain)
                         .onHover { isBrowserHovered = $0 }
+                        .pointerCursor()
                         .popover(isPresented: $isBrowserMenuOpen, arrowEdge: .bottom) {
                             ScrollView {
                                 LazyVStack(alignment: .leading, spacing: 2) {
@@ -1929,6 +2001,7 @@ private struct BrowserProfileEditorSheet: View {
                                             .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
+                                        .pointerCursor()
                                     }
                                 }
                                 .padding(6)
@@ -1937,14 +2010,14 @@ private struct BrowserProfileEditorSheet: View {
                             .background(theme.appSurface)
                         }
                     }
-                    Text("Installed browser application used to open routed links.")
+                    Text(L10n.t("browserSheet.browserHint"))
                         .font(theme.font(size: 11.5))
                         .foregroundColor(theme.appMuted)
                 }
 
                 if supportsProfiles {
                     VStack(alignment: .leading, spacing: 5) {
-                        StyledField(label: "Profile", theme: theme) {
+                        StyledField(label: L10n.t("browserSheet.profile"), theme: theme) {
                             StyledSelect(
                                 selection: Binding(
                                     get: { profileDirectory },
@@ -1962,21 +2035,21 @@ private struct BrowserProfileEditorSheet: View {
                                 theme: theme
                             )
                         }
-                        Text("Automatically detected from the selected browser. Passed when launching URLs.")
+                        Text(L10n.t("browserSheet.profileHint"))
                             .font(theme.font(size: 11.5))
                             .foregroundColor(theme.appMuted)
                     }
                 } else {
-                    Text("This browser does not use command-line profiles; links will open directly in the app.")
+                    Text(L10n.t("browserSheet.noProfilesHint"))
                         .font(theme.font(size: 11.5))
                         .foregroundColor(theme.appMuted)
                 }
 
                 VStack(alignment: .leading, spacing: 5) {
-                    StyledField(label: "Display Name", theme: theme) {
+                    StyledField(label: L10n.t("browserSheet.displayName"), theme: theme) {
                         StyledTextField(placeholder: "e.g. Work Chrome", text: $name, theme: theme)
                     }
-                    Text("A friendly label shown in Tide Settings and domain rule selectors.")
+                    Text(L10n.t("browserSheet.displayNameHint"))
                         .font(theme.font(size: 11.5))
                         .foregroundColor(theme.appMuted)
                 }
@@ -1990,23 +2063,23 @@ private struct BrowserProfileEditorSheet: View {
 
             HStack {
                 Spacer()
-                StyledButton(title: "Cancel", theme: theme, height: 32) {
+                StyledButton(title: L10n.t("common.cancel"), theme: theme, height: 32) {
                     onCancel()
                 }
-                StyledButton(title: isCreating ? "Add Profile" : "Save Changes", variant: .primary, theme: theme, height: 32) {
+                StyledButton(title: isCreating ? L10n.t("browsers.addProfile") : L10n.t("browserSheet.saveChanges"), variant: .primary, theme: theme, height: 32) {
                     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     let trimmedPath = selectedExecutablePath.trimmingCharacters(in: .whitespacesAndNewlines)
                     let trimmedDir = supportsProfiles ? profileDirectory.trimmingCharacters(in: .whitespacesAndNewlines) : ""
                     guard !trimmedPath.isEmpty else {
-                        validationError = "Please select a browser."
+                        validationError = L10n.t("browserSheet.errorBrowser")
                         return
                     }
                     guard !trimmedName.isEmpty else {
-                        validationError = "Display Name is required."
+                        validationError = L10n.t("browserSheet.errorName")
                         return
                     }
                     if supportsProfiles && trimmedDir.isEmpty {
-                        validationError = "Please select a profile."
+                        validationError = L10n.t("browserSheet.errorProfile")
                         return
                     }
                     var updated = initialProfile
@@ -2077,14 +2150,29 @@ private struct PreferencesSettingsView: View {
     var body: some View {
         let selectedTheme = draft.quickCommand?.resolvedThemeID ?? .alfredClassic
         let countdownStyle = draft.quickCommand?.countdownStyle ?? .number
+        let selectedLanguage = AppLanguage.resolve(draft.language)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .bottom) {
-                    Text("Preferences")
+                HStack(alignment: .bottom, spacing: 16) {
+                    Text(L10n.t("nav.preferences"))
                         .font(theme.font(size: 14, weight: .semibold))
                     Spacer()
-                    StyledField(label: "Countdown style", theme: theme) {
+                    StyledField(label: L10n.t("prefs.language"), theme: theme) {
+                        StyledSelect(
+                            selection: Binding(
+                                get: { selectedLanguage },
+                                set: { lang in
+                                    draft.language = lang.rawValue
+                                    LocalizationManager.shared.setLanguage(lang)
+                                }
+                            ),
+                            options: AppLanguage.allCases.map { SelectOption(value: $0, label: $0.displayName) },
+                            theme: theme
+                        )
+                        .frame(width: 150)
+                    }
+                    StyledField(label: L10n.t("prefs.countdownStyle"), theme: theme) {
                         StyledSelect(
                             selection: Binding(
                                 get: { countdownStyle },
@@ -2108,7 +2196,7 @@ private struct PreferencesSettingsView: View {
                         .padding(18)
                 }
 
-                Text("Built-in Themes")
+                Text(L10n.t("prefs.builtInThemes"))
                     .font(theme.font(size: 13, weight: .semibold))
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
@@ -2153,6 +2241,7 @@ private struct PreferencesSettingsView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .pointerCursor()
                     }
                 }
             }
@@ -2165,7 +2254,7 @@ private struct PreferencesSettingsView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(theme.searchIconForeground)
-                Text("Search or run a command")
+                Text(L10n.t("qc.placeholder"))
                     .font(theme.font(size: 20, weight: theme.inputFontWeight, italic: theme.italicActions))
                     .foregroundColor(theme.inputPlaceholder)
                 Spacer()
@@ -2212,7 +2301,7 @@ private struct PreferencesSettingsView: View {
                     if countdownStyle == .number {
                         Text("4").font(theme.font(size: 11).monospacedDigit()).foregroundColor(theme.itemMuted)
                     }
-                    Text("Copy").font(theme.font(size: 11, weight: .semibold, italic: theme.italicActions)).foregroundColor(theme.itemMuted)
+                    Text(L10n.t("action.copy")).font(theme.font(size: 11, weight: .semibold, italic: theme.italicActions)).foregroundColor(theme.itemMuted)
                 }
                 .padding(.horizontal, 12)
             }
@@ -2223,10 +2312,10 @@ private struct PreferencesSettingsView: View {
                 Image(systemName: "arrow.up.right.square").foregroundColor(theme.tagActiveForeground)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Google / Search").font(theme.font(size: 13, weight: .medium)).foregroundColor(theme.itemActiveText)
-                    Text("Active item preview").font(theme.font(size: 10)).foregroundColor(theme.itemActiveMuted)
+                    Text(L10n.t("prefs.previewActiveDesc")).font(theme.font(size: 10)).foregroundColor(theme.itemActiveMuted)
                 }
                 Spacer()
-                Text("Open").font(theme.font(size: 11, weight: .semibold, italic: theme.italicActions)).foregroundColor(theme.itemActiveMuted)
+                Text(L10n.t("action.open")).font(theme.font(size: 11, weight: .semibold, italic: theme.italicActions)).foregroundColor(theme.itemActiveMuted)
                 if theme.showIndicatorDot {
                     Circle().fill(theme.accent).frame(width: 8, height: 8)
                 }
