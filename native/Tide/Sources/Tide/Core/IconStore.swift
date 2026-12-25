@@ -3,6 +3,35 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+extension NSColor {
+    static func fromHex(_ raw: String?) -> NSColor? {
+        guard var hex = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty else {
+            return nil
+        }
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        if hex.count == 3 {
+            hex = hex.map { "\($0)\($0)" }.joined()
+        }
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else {
+            return nil
+        }
+        return NSColor(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255.0,
+            green: CGFloat((value >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(value & 0xFF) / 255.0,
+            alpha: 1.0
+        )
+    }
+
+    var hexString: String {
+        guard let srgb = usingColorSpace(.sRGB) else { return "#FFFFFF" }
+        let r = Int(round(max(0, min(1, srgb.redComponent)) * 255))
+        let g = Int(round(max(0, min(1, srgb.greenComponent)) * 255))
+        let b = Int(round(max(0, min(1, srgb.blueComponent)) * 255))
+        return String(format: "#%02X%02X%02X", r, g, b)
+    }
+}
+
 enum IconStore {
     static let builtInNames = ["cat", "flame", "snowflake", "figure.run.circle.fill"]
 
@@ -33,12 +62,24 @@ enum IconStore {
         lock.unlock()
     }
 
-    static func loadIcon(named rawName: String?, size: NSSize = NSSize(width: 64, height: 64)) -> NSImage? {
+    static func isBuiltInIcon(_ rawName: String?) -> Bool {
+        guard let rawName else { return false }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return builtInNames.contains(name)
+    }
+
+    static func loadIcon(
+        named rawName: String?,
+        size: NSSize = NSSize(width: 64, height: 64),
+        tintColor: NSColor? = nil
+    ) -> NSImage? {
         guard let rawName else { return nil }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
 
-        let key = "\(name)@\(Int(size.width))x\(Int(size.height))"
+        let shouldTint = tintColor != nil && isBuiltInIcon(name)
+        let tintKey = shouldTint ? tintColor!.description : "none"
+        let key = "\(name)@\(Int(size.width))x\(Int(size.height))#\(tintKey)"
         lock.lock()
         if let cached = cache[key] {
             lock.unlock()
@@ -68,7 +109,8 @@ enum IconStore {
         var loaded: NSImage?
         for url in candidateURLs where fm.fileExists(atPath: url.path) {
             if let img = NSImage(contentsOf: url) {
-                loaded = resized(img, to: size)
+                let sized = resized(img, to: size)
+                loaded = (shouldTint && tintColor != nil) ? tinted(sized, with: tintColor!) : sized
                 break
             }
         }
@@ -81,6 +123,18 @@ enum IconStore {
         }
         lock.unlock()
         return loaded
+    }
+
+    static func tinted(_ image: NSImage, with color: NSColor) -> NSImage {
+        let result = NSImage(size: image.size)
+        result.lockFocus()
+        let rect = NSRect(origin: .zero, size: image.size)
+        image.draw(in: rect)
+        color.set()
+        rect.fill(using: .sourceAtop)
+        result.unlockFocus()
+        result.isTemplate = false
+        return result
     }
 
     static func resized(_ image: NSImage, to size: NSSize) -> NSImage {

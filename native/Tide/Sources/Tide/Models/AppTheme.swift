@@ -68,6 +68,7 @@ struct TideTheme {
 
     // Accent & Status
     let accent: Color
+    let accentHex: UInt32
     let matchColor: Color
     let matchActiveColor: Color
     let countdownColor: Color
@@ -105,6 +106,15 @@ struct TideTheme {
 
     var nsAppearance: NSAppearance? {
         NSAppearance(named: isDark ? .darkAqua : .aqua)
+    }
+
+    var accentNSColor: NSColor {
+        NSColor(
+            srgbRed: CGFloat((accentHex >> 16) & 0xFF) / 255.0,
+            green: CGFloat((accentHex >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(accentHex & 0xFF) / 255.0,
+            alpha: 1.0
+        )
     }
 }
 
@@ -164,6 +174,7 @@ extension TideTheme {
         tagActiveForeground: .white,
         tagRadius: 7,
         accent: Color(hex: 0xFFB454),
+        accentHex: 0xFFB454,
         matchColor: Color(hex: 0xFF8F3D),
         matchActiveColor: Color(hex: 0xFFB454),
         countdownColor: Color(hex: 0x42A5F4),
@@ -230,6 +241,7 @@ extension TideTheme {
         tagActiveForeground: Color(hex: 0x24231F),
         tagRadius: 999,
         accent: Color(hex: 0xF05A1A),
+        accentHex: 0xF05A1A,
         matchColor: Color(hex: 0xC23F08),
         matchActiveColor: Color(hex: 0xFF9A66),
         countdownColor: Color(hex: 0xF05A1A),
@@ -296,6 +308,7 @@ extension TideTheme {
         tagActiveForeground: Color(hex: 0x23453F),
         tagRadius: 999,
         accent: Color(hex: 0x2F625A),
+        accentHex: 0x2F625A,
         matchColor: Color(hex: 0x8A4527),
         matchActiveColor: Color(hex: 0x8A4527),
         countdownColor: Color(hex: 0x3F756C),
@@ -362,6 +375,7 @@ extension TideTheme {
         tagActiveForeground: Color(hex: 0xFFDF9F),
         tagRadius: 8,
         accent: Color(hex: 0xD9B26A),
+        accentHex: 0xD9B26A,
         matchColor: Color(hex: 0xE3BD76),
         matchActiveColor: Color(hex: 0xFFDF9F),
         countdownColor: Color(hex: 0xD9B26A),

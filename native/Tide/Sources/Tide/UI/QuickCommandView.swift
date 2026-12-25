@@ -394,7 +394,7 @@ struct QuickCommandView: View {
                 .frame(width: 32, height: 32)
                 .frame(width: 36, height: 36)
         case .command(let cmd, _):
-            if let img = IconStore.loadIcon(named: cmd.icon, size: NSSize(width: 34, height: 34)) {
+            if let img = IconStore.loadIcon(named: cmd.icon, size: NSSize(width: 34, height: 34), tintColor: theme.accentNSColor) {
                 ZStack {
                     RoundedRectangle(cornerRadius: theme.tagRadius, style: .continuous)
                         .fill(isActive ? theme.tagActiveBackground : theme.tagBackground)

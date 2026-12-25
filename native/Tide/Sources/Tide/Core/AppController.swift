@@ -115,7 +115,8 @@ final class AppController: ObservableObject {
         guard let button = statusItem?.button else { return }
         if let iconCfg = config.icon?.normalized, !iconCfg.name.trimmingCharacters(in: .whitespaces).isEmpty {
             let size = NSSize(width: max(12, iconCfg.width ?? 16), height: max(12, iconCfg.height ?? 16))
-            if let img = IconStore.loadIcon(named: iconCfg.name, size: size) {
+            let tint = NSColor.fromHex(iconCfg.color) ?? currentTheme.accentNSColor
+            if let img = IconStore.loadIcon(named: iconCfg.name, size: size, tintColor: tint) {
                 button.image = img
                 button.imagePosition = (config.title ?? "").isEmpty ? .imageOnly : .imageLeft
             } else {

@@ -181,11 +181,13 @@ struct TrayIconConfig: Codable, Equatable {
     var name: String
     var width: Double?
     var height: Double?
+    var color: String?
 
-    init(name: String = "", width: Double? = 16, height: Double? = 16) {
+    init(name: String = "", width: Double? = 16, height: Double? = 16, color: String? = nil) {
         self.name = name
         self.width = width
         self.height = height
+        self.color = color
     }
 }
 
@@ -195,12 +197,13 @@ enum TrayIconValue: Codable, Equatable {
 
     var normalized: TrayIconConfig {
         switch self {
-        case .string(let name): return TrayIconConfig(name: name, width: 16, height: 16)
+        case .string(let name): return TrayIconConfig(name: name, width: 16, height: 16, color: nil)
         case .object(let cfg):
             return TrayIconConfig(
                 name: cfg.name,
                 width: cfg.width ?? 16,
-                height: cfg.height ?? 16
+                height: cfg.height ?? 16,
+                color: cfg.color
             )
         }
     }

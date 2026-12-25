@@ -440,6 +440,7 @@ private struct IconPickerField: View {
     @Binding var iconName: String
     @Binding var localIcons: [String]
     let theme: TideTheme
+    var tintColorOverride: NSColor? = nil
     var onStatus: ((String, Bool) -> Void)?
 
     @State private var isOpen = false
@@ -479,7 +480,7 @@ private struct IconPickerField: View {
                     isOpen.toggle()
                 } label: {
                     HStack(spacing: 10) {
-                        iconThumbnail(for: iconName, size: 20)
+                        iconThumbnail(for: iconName, size: 20, theme: theme, tintOverride: tintColorOverride)
                         Text(displayLabel(for: iconName))
                             .font(theme.font(size: 13))
                             .foregroundColor(iconName.isEmpty ? theme.appMuted : theme.appText)
@@ -559,8 +560,8 @@ private struct IconPickerField: View {
 }
 
 @ViewBuilder
-private func iconThumbnail(for name: String, size: CGFloat) -> some View {
-    if !name.isEmpty, let img = IconStore.loadIcon(named: name, size: NSSize(width: size * 2, height: size * 2)) {
+private func iconThumbnail(for name: String, size: CGFloat, theme: TideTheme, tintOverride: NSColor? = nil) -> some View {
+    if !name.isEmpty, let img = IconStore.loadIcon(named: name, size: NSSize(width: size * 2, height: size * 2), tintColor: tintOverride ?? theme.accentNSColor) {
         Image(nsImage: img)
             .resizable()
             .interpolation(.high)
@@ -586,7 +587,7 @@ private struct IconPickerOptionRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                iconThumbnail(for: name, size: 20)
+                iconThumbnail(for: name, size: 20, theme: theme)
                 Text(label)
                     .font(theme.font(size: 13, weight: isSelected ? .semibold : .regular))
                     .foregroundColor(isSelected ? theme.appNavActiveText : theme.appText)
@@ -659,7 +660,8 @@ private struct GeneralSettingsView: View {
                             }
                         ),
                         localIcons: $localIcons,
-                        theme: theme
+                        theme: theme,
+                        tintColorOverride: NSColor.fromHex(draft.icon?.normalized.color)
                     ) { message, isErr in
                         iconMessage = message
                         iconError = isErr
@@ -697,6 +699,60 @@ private struct GeneralSettingsView: View {
                             minValue: 8
                         )
                         .frame(width: 84)
+                    }
+                }
+
+                if IconStore.isBuiltInIcon(draft.icon?.normalized.name) {
+                    let customHex = draft.icon?.normalized.color
+                    HStack(alignment: .bottom, spacing: 10) {
+                        StyledField(label: "Icon Color (optional, defaults to theme accent)", theme: theme) {
+                            HStack(spacing: 8) {
+                                ColorPicker(
+                                    "",
+                                    selection: Binding(
+                                        get: {
+                                            if let ns = NSColor.fromHex(customHex) {
+                                                return Color(nsColor: ns)
+                                            }
+                                            return theme.accent
+                                        },
+                                        set: { newColor in
+                                            var cfg = draft.icon?.normalized ?? TrayIconConfig()
+                                            cfg.color = NSColor(newColor).hexString
+                                            draft.icon = .object(cfg)
+                                        }
+                                    ),
+                                    supportsOpacity: false
+                                )
+                                .labelsHidden()
+                                .frame(width: 34, height: 34)
+
+                                StyledTextField(
+                                    placeholder: "Auto (\(theme.accentNSColor.hexString))",
+                                    text: Binding(
+                                        get: { draft.icon?.normalized.color ?? "" },
+                                        set: { val in
+                                            var cfg = draft.icon?.normalized ?? TrayIconConfig()
+                                            let trimmed = val.trimmingCharacters(in: .whitespaces)
+                                            cfg.color = trimmed.isEmpty ? nil : trimmed
+                                            draft.icon = .object(cfg)
+                                        }
+                                    ),
+                                    theme: theme,
+                                    monospaced: true
+                                )
+                                .frame(width: 170)
+
+                                if customHex != nil && !customHex!.isEmpty {
+                                    StyledButton(title: "Reset", theme: theme, height: 34) {
+                                        var cfg = draft.icon?.normalized ?? TrayIconConfig()
+                                        cfg.color = nil
+                                        draft.icon = .object(cfg)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer()
                     }
                 }
 
